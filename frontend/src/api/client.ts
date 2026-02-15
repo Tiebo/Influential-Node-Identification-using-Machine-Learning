@@ -1,0 +1,92 @@
+import axios from "axios";
+import type {
+  CreateDatasetRequest,
+  CreateExperimentRequest,
+  DatasetDetail,
+  DatasetPreview,
+  DatasetSummary,
+  ExperimentDetail,
+  ExperimentMetrics,
+  ExperimentStatus,
+  ExperimentSummary,
+  GraphView,
+  RankingResult,
+} from "./types";
+
+const api = axios.create({
+  baseURL: "http://localhost:8000/api/v1",
+  timeout: 30_000,
+});
+
+export async function createDataset(payload: CreateDatasetRequest): Promise<DatasetSummary> {
+  const { data } = await api.post<DatasetSummary>("/datasets", payload);
+  return data;
+}
+
+export async function getDataset(datasetId: string): Promise<DatasetDetail> {
+  const { data } = await api.get<DatasetDetail>(`/datasets/${datasetId}`);
+  return data;
+}
+
+export async function listDatasets(limit: number = 100): Promise<DatasetSummary[]> {
+  const { data } = await api.get<{ items: DatasetSummary[] }>("/datasets", {
+    params: { limit },
+  });
+  return data.items;
+}
+
+export async function getDatasetPreview(
+  datasetId: string,
+  graphId: number,
+  maxNodes: number = 400,
+): Promise<DatasetPreview> {
+  const { data } = await api.get<DatasetPreview>(`/datasets/${datasetId}/preview`, {
+    params: { graph_id: graphId, max_nodes: maxNodes },
+  });
+  return data;
+}
+
+export async function createExperiment(payload: CreateExperimentRequest): Promise<ExperimentSummary> {
+  const { data } = await api.post<ExperimentSummary>("/experiments", payload);
+  return data;
+}
+
+export async function listExperiments(limit: number = 100): Promise<ExperimentSummary[]> {
+  const { data } = await api.get<{ items: ExperimentSummary[] }>("/experiments", {
+    params: { limit },
+  });
+  return data.items;
+}
+
+export async function getExperimentStatus(experimentId: string): Promise<ExperimentStatus> {
+  const { data } = await api.get<ExperimentStatus>(`/experiments/${experimentId}/status`);
+  return data;
+}
+
+export async function getExperimentDetail(experimentId: string): Promise<ExperimentDetail> {
+  const { data } = await api.get<ExperimentDetail>(`/experiments/${experimentId}`);
+  return data;
+}
+
+export async function getExperimentMetrics(experimentId: string): Promise<ExperimentMetrics> {
+  const { data } = await api.get<ExperimentMetrics>(`/experiments/${experimentId}/metrics`);
+  return data;
+}
+
+export async function getExperimentRanking(
+  experimentId: string,
+  model: string,
+  k: number,
+): Promise<RankingResult> {
+  const { data } = await api.get<RankingResult>(`/experiments/${experimentId}/ranking`, {
+    params: { model, k },
+  });
+  return data;
+}
+
+export async function getExperimentGraph(experimentId: string, model: string): Promise<GraphView> {
+  const { data } = await api.get<GraphView>(`/experiments/${experimentId}/graph`, {
+    params: { model },
+  });
+  return data;
+}

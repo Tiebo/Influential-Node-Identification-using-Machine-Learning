@@ -1,0 +1,92 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
+
+:root {
+  --bg-main: #f4f8f2;
+  --bg-side: linear-gradient(180deg, #193227 0%, #15251d 100%);
+  --card: #fcfffa;
+  --ink: #15221d;
+  --accent: #3f7d55;
+  --accent-soft: #d6ead6;
+  --border: #d5ddd2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "IBM Plex Sans", sans-serif;
+  color: var(--ink);
+  background: radial-gradient(circle at 80% 15%, #e4f2e0, #f4f8f2 48%);
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.app-sider {
+  background: var(--bg-side) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.brand-wrap {
+  padding: 18px 16px;
+}
+
+.brand-title {
+  color: #f6fff8 !important;
+  font-family: "Space Grotesk", sans-serif;
+  margin: 0 !important;
+}
+
+.brand-subtitle {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+
+.app-header {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #24362b;
+}
+
+.app-content {
+  padding: 20px;
+}
+
+.page-card {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 8px 20px rgba(35, 47, 40, 0.07);
+}
+
+.section-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.chart-card {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 10px;
+}
+
+.status-running {
+  color: #b36b00;
+}
+
+.status-succeeded {
+  color: #1b7f46;
+}
+
+.status-failed {
+  color: #b42318;
+}
