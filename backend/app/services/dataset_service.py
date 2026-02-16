@@ -22,7 +22,6 @@ REQUIRED_PREVIEW_NODE_FIELDS = [
     "betweenness_centrality",
     "closeness_centrality",
     "eigenvector_centrality",
-    "pagerank",
     "kshell",
     "label_key",
 ]
@@ -64,7 +63,6 @@ class DatasetService:
                 eigenvector = nx.eigenvector_centrality(graph, max_iter=1000, tol=1e-6)
             except Exception:
                 eigenvector = {n: 0.0 for n in graph.nodes()}
-            pagerank = nx.pagerank(graph)
             kshell = nx.core_number(graph)
 
             influence = np.zeros(payload.node_count, dtype=float)
@@ -106,7 +104,6 @@ class DatasetService:
                     "betweenness_centrality": [betweenness[n] for n in range(payload.node_count)],
                     "closeness_centrality": [closeness[n] for n in range(payload.node_count)],
                     "eigenvector_centrality": [eigenvector[n] for n in range(payload.node_count)],
-                    "pagerank": [pagerank[n] for n in range(payload.node_count)],
                     "kshell": [float(kshell[n]) for n in range(payload.node_count)],
                     "influence": influence,
                     "label_key": [1 if n in top_nodes else 0 for n in range(payload.node_count)],
@@ -285,7 +282,6 @@ class DatasetService:
                 "betweenness_centrality": r4(float(row.betweenness_centrality)),
                 "closeness_centrality": r4(float(row.closeness_centrality)),
                 "eigenvector_centrality": r4(float(row.eigenvector_centrality)),
-                "pagerank": r4(float(row.pagerank)),
                 "kshell": r4(float(row.kshell)),
                 "label_key": int(row.label_key),
                 "x": r4(float((positions[int(row.node_id)][0] - x_min) / x_range * 1200)),
@@ -393,7 +389,6 @@ class DatasetService:
             "betweenness_centrality",
             "closeness_centrality",
             "eigenvector_centrality",
-            "pagerank",
             "kshell",
         ]
         node_total = int(graph_nodes_df.shape[0])
@@ -403,7 +398,7 @@ class DatasetService:
         suspicious_zero = []
         if edge_total > 0:
             # In non-empty graphs, these two should not both stay all-zero.
-            for col in ["degree_centrality", "closeness_centrality", "pagerank"]:
+            for col in ["degree_centrality", "closeness_centrality"]:
                 if col in graph_nodes_df.columns:
                     col_vals = pd.to_numeric(graph_nodes_df[col], errors="coerce").fillna(0.0).to_numpy(dtype=float)
                     if col_vals.size > 0 and float(np.max(np.abs(col_vals))) == 0.0:
@@ -440,8 +435,6 @@ class DatasetService:
                 centrality_maps["eigenvector_centrality"] = nx.eigenvector_centrality(graph, max_iter=1000, tol=1e-6)
             except Exception:
                 centrality_maps["eigenvector_centrality"] = {n: 0.0 for n in graph.nodes()}
-        if "pagerank" in need_recompute:
-            centrality_maps["pagerank"] = nx.pagerank(graph)
         if "kshell" in need_recompute:
             centrality_maps["kshell"] = {n: float(v) for n, v in nx.core_number(graph).items()}
 

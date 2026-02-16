@@ -50,9 +50,6 @@ function DatasetCreatePage() {
             <Form.Item name="node_count" label="节点数" rules={[{ required: true }]}>
               <InputNumber min={50} max={20000} />
             </Form.Item>
-            <Form.Item name="graph_count" label="图数量（固定）" rules={[{ required: true }]}>
-              <InputNumber min={1} max={1} disabled />
-            </Form.Item>
             <Form.Item name="seed" label="随机种子" rules={[{ required: true }]}>
               <InputNumber min={0} />
             </Form.Item>

@@ -34,7 +34,6 @@ FEATURE_COLUMNS = [
     "betweenness_centrality",
     "closeness_centrality",
     "eigenvector_centrality",
-    "pagerank",
     "kshell",
 ]
 
@@ -139,8 +138,6 @@ class ExperimentService:
                 scores_by_model[model.value] = nodes_df["closeness_centrality"].to_numpy(dtype=float)
             elif model == ModelName.eigenvector:
                 scores_by_model[model.value] = nodes_df["eigenvector_centrality"].to_numpy(dtype=float)
-            elif model == ModelName.pagerank:
-                scores_by_model[model.value] = nodes_df["pagerank"].to_numpy(dtype=float)
             elif model == ModelName.kshell:
                 scores_by_model[model.value] = nodes_df["kshell"].to_numpy(dtype=float)
 
@@ -387,7 +384,6 @@ class ExperimentService:
             "betweenness_centrality",
             "closeness_centrality",
             "eigenvector_centrality",
-            "pagerank",
             "kshell",
         ]
         missing = [col for col in needed if col not in nodes_df.columns]
@@ -434,8 +430,6 @@ class ExperimentService:
                     computed["eigenvector_centrality"] = nx.eigenvector_centrality(graph, max_iter=1000, tol=1e-6)
                 except Exception:
                     computed["eigenvector_centrality"] = {n: 0.0 for n in graph.nodes()}
-            if "pagerank" in missing:
-                computed["pagerank"] = nx.pagerank(graph)
             if "kshell" in missing:
                 computed["kshell"] = {n: float(v) for n, v in nx.core_number(graph).items()}
 

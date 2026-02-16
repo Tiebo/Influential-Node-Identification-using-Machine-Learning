@@ -10,7 +10,6 @@ type MetricKey =
   | "betweenness_centrality"
   | "closeness_centrality"
   | "eigenvector_centrality"
-  | "pagerank"
   | "kshell"
   | "influence";
 
@@ -19,7 +18,6 @@ const METRIC_LABELS: Record<MetricKey, string> = {
   betweenness_centrality: "介数中心性",
   closeness_centrality: "接近中心性",
   eigenvector_centrality: "特征向量中心性",
-  pagerank: "PageRank",
   kshell: "K-shell",
   influence: "影响力",
 };
@@ -64,6 +62,29 @@ function sampleEvenly(nodes: string[], count: number): string[] {
   return sampled;
 }
 
+function buildDescendingRankMap<T extends { id: string | number }>(
+  nodes: T[],
+  getValue: (node: T) => number,
+): Map<string, number> {
+  const ranked = [...nodes]
+    .map((node) => ({ id: String(node.id), value: getValue(node) }))
+    .sort((a, b) => b.value - a.value);
+
+  const map = new Map<string, number>();
+  let lastValue = Number.NaN;
+  let lastRank = 0;
+
+  ranked.forEach((item, index) => {
+    if (index === 0 || item.value !== lastValue) {
+      lastRank = index + 1;
+      lastValue = item.value;
+    }
+    map.set(item.id, lastRank);
+  });
+
+  return map;
+}
+
 function DatasetGraphStatsPage() {
   const { id = "" } = useParams();
 
@@ -88,7 +109,6 @@ function DatasetGraphStatsPage() {
       "betweenness_centrality",
       "closeness_centrality",
       "eigenvector_centrality",
-      "pagerank",
       "kshell",
       "influence",
     ];
@@ -113,17 +133,26 @@ function DatasetGraphStatsPage() {
       .sort((a, b) => Number(b.influence ?? 0) - Number(a.influence ?? 0))
       .map((node, index) => [String(node.id), index + 1] as const);
     const rankMap = new Map<string, number>(rankedIds);
+    const degreeRankMap = buildDescendingRankMap(preview.nodes, (node) => Number(node.degree_centrality ?? 0));
+    const betweennessRankMap = buildDescendingRankMap(preview.nodes, (node) => Number(node.betweenness_centrality ?? 0));
+    const closenessRankMap = buildDescendingRankMap(preview.nodes, (node) => Number(node.closeness_centrality ?? 0));
+    const eigenvectorRankMap = buildDescendingRankMap(preview.nodes, (node) => Number(node.eigenvector_centrality ?? 0));
+    const kshellRankMap = buildDescendingRankMap(preview.nodes, (node) => Number(node.kshell ?? 0));
 
     return preview.nodes.map((node) => ({
       node_id: Number(node.id),
       influence_rank: rankMap.get(String(node.id)) ?? 0,
       influence: to4(node.influence),
       degree_centrality: to4(node.degree_centrality),
+      degree_rank: degreeRankMap.get(String(node.id)) ?? 0,
       betweenness_centrality: to4(node.betweenness_centrality),
+      betweenness_rank: betweennessRankMap.get(String(node.id)) ?? 0,
       closeness_centrality: to4(node.closeness_centrality),
+      closeness_rank: closenessRankMap.get(String(node.id)) ?? 0,
       eigenvector_centrality: to4(node.eigenvector_centrality),
-      pagerank: to4(node.pagerank),
+      eigenvector_rank: eigenvectorRankMap.get(String(node.id)) ?? 0,
       kshell: to4(node.kshell),
+      kshell_rank: kshellRankMap.get(String(node.id)) ?? 0,
       label_key: node.label_key,
     }));
   }, [preview]);
@@ -135,7 +164,6 @@ function DatasetGraphStatsPage() {
       "betweenness_centrality",
       "closeness_centrality",
       "eigenvector_centrality",
-      "pagerank",
       "kshell",
       "influence",
     ];
@@ -437,7 +465,7 @@ function DatasetGraphStatsPage() {
                   rowKey={(row) => row.node_id}
                   dataSource={nodeRows}
                   size="small"
-                  scroll={{ x: 1200 }}
+                  scroll={{ x: 1800 }}
                   pagination={{
                     pageSize: 20,
                     showSizeChanger: true,
@@ -447,52 +475,41 @@ function DatasetGraphStatsPage() {
                   columns={[
                     { title: "节点", dataIndex: "node_id", sorter: (a, b) => a.node_id - b.node_id },
                     {
-                      title: "影响力排名",
-                      dataIndex: "influence_rank",
-                      defaultSortOrder: "ascend",
-                      sorter: (a, b) => a.influence_rank - b.influence_rank,
-                    },
-                    {
                       title: "影响力",
                       dataIndex: "influence",
-                      sorter: (a, b) => a.influence - b.influence,
-                      render: (v: number) => v.toFixed(4),
+                      defaultSortOrder: "ascend",
+                      sorter: (a, b) => a.influence_rank - b.influence_rank,
+                      render: (v: number, row) => `${v.toFixed(4)}（${row.influence_rank}）`,
                     },
                     {
-                      title: "度中心性",
+                      title: "度中心性（值/排名）",
                       dataIndex: "degree_centrality",
-                      sorter: (a, b) => a.degree_centrality - b.degree_centrality,
-                      render: (v: number) => v.toFixed(4),
+                      sorter: (a, b) => a.degree_rank - b.degree_rank,
+                      render: (v: number, row) => `${v.toFixed(4)}（${row.degree_rank}）`,
                     },
                     {
-                      title: "介数中心性",
+                      title: "介数中心性（值/排名）",
                       dataIndex: "betweenness_centrality",
-                      sorter: (a, b) => a.betweenness_centrality - b.betweenness_centrality,
-                      render: (v: number) => v.toFixed(4),
+                      sorter: (a, b) => a.betweenness_rank - b.betweenness_rank,
+                      render: (v: number, row) => `${v.toFixed(4)}（${row.betweenness_rank}）`,
                     },
                     {
-                      title: "接近中心性",
+                      title: "接近中心性（值/排名）",
                       dataIndex: "closeness_centrality",
-                      sorter: (a, b) => a.closeness_centrality - b.closeness_centrality,
-                      render: (v: number) => v.toFixed(4),
+                      sorter: (a, b) => a.closeness_rank - b.closeness_rank,
+                      render: (v: number, row) => `${v.toFixed(4)}（${row.closeness_rank}）`,
                     },
                     {
-                      title: "特征向量中心性",
+                      title: "特征向量中心性（值/排名）",
                       dataIndex: "eigenvector_centrality",
-                      sorter: (a, b) => a.eigenvector_centrality - b.eigenvector_centrality,
-                      render: (v: number) => v.toFixed(4),
+                      sorter: (a, b) => a.eigenvector_rank - b.eigenvector_rank,
+                      render: (v: number, row) => `${v.toFixed(4)}（${row.eigenvector_rank}）`,
                     },
                     {
-                      title: "PageRank",
-                      dataIndex: "pagerank",
-                      sorter: (a, b) => a.pagerank - b.pagerank,
-                      render: (v: number) => v.toFixed(4),
-                    },
-                    {
-                      title: "K-shell",
+                      title: "K-shell（值/排名）",
                       dataIndex: "kshell",
-                      sorter: (a, b) => a.kshell - b.kshell,
-                      render: (v: number) => v.toFixed(4),
+                      sorter: (a, b) => a.kshell_rank - b.kshell_rank,
+                      render: (v: number, row) => `${v.toFixed(4)}（${row.kshell_rank}）`,
                     },
                     { title: "关键节点标签", dataIndex: "label_key" },
                   ]}

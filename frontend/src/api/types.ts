@@ -33,7 +33,6 @@ export type DatasetPreviewNode = {
   betweenness_centrality: number;
   closeness_centrality: number;
   eigenvector_centrality: number;
-  pagerank: number;
   kshell: number;
   label_key: number;
   x: number;
@@ -67,7 +66,6 @@ export type CreateExperimentRequest = {
     | "betweenness"
     | "closeness"
     | "eigenvector"
-    | "pagerank"
     | "kshell"
     | "xgboost"
     | "lightgbm"
@@ -127,7 +125,6 @@ export type RankingResult = {
     | "betweenness"
     | "closeness"
     | "eigenvector"
-    | "pagerank"
     | "kshell"
     | "xgboost"
     | "lightgbm"
@@ -147,7 +144,6 @@ export type GraphView = {
     | "betweenness"
     | "closeness"
     | "eigenvector"
-    | "pagerank"
     | "kshell"
     | "xgboost"
     | "lightgbm"

@@ -22,7 +22,6 @@ const BASELINE_MODEL_OPTIONS = [
   { label: "介数中心性（betweenness）", value: "betweenness" },
   { label: "接近中心性（closeness）", value: "closeness" },
   { label: "特征向量中心性（eigenvector）", value: "eigenvector" },
-  { label: "PageRank（pagerank）", value: "pagerank" },
   { label: "K-shell（kshell）", value: "kshell" },
 ] as const;
 
@@ -34,9 +33,7 @@ const ML_MODEL_OPTIONS = [
 ] as const;
 
 type ExperimentFormValues = Omit<CreateExperimentRequest, "models"> & {
-  baseline_models: Array<
-    "degree" | "betweenness" | "closeness" | "eigenvector" | "pagerank" | "kshell"
-  >;
+  baseline_models: Array<"degree" | "betweenness" | "closeness" | "eigenvector" | "kshell">;
   ml_models: Array<"xgboost" | "lightgbm" | "graphsage" | "gat">;
 };
 

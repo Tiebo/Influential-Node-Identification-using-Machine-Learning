@@ -35,7 +35,6 @@ const modelOptions = [
   "betweenness",
   "closeness",
   "eigenvector",
-  "pagerank",
   "kshell",
   "xgboost",
   "lightgbm",
@@ -47,7 +46,6 @@ const modelLabelMap: Record<string, string> = {
   betweenness: "介数中心性（betweenness）",
   closeness: "接近中心性（closeness）",
   eigenvector: "特征向量中心性（eigenvector）",
-  pagerank: "PageRank（pagerank）",
   kshell: "K-shell（kshell）",
   xgboost: "XGBoost（xgboost）",
   lightgbm: "LightGBM（lightgbm）",
@@ -62,6 +60,7 @@ function ExperimentDetailPage() {
   const [model, setModel] = useState<string>("degree");
   const [k, setK] = useState<number>(20);
   const [graphModalOpen, setGraphModalOpen] = useState<boolean>(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState<boolean>(false);
 
   const statusQuery = useExperimentPolling(id);
   const ready = statusQuery.data?.status === "succeeded";
@@ -159,6 +158,35 @@ function ExperimentDetailPage() {
     rerunMutation.mutate(params);
   };
 
+  const handleExportJson = () => {
+    try {
+      const payload = {
+        exported_at: new Date().toISOString(),
+        experiment_id: id,
+        selected_model: model,
+        selected_top_k: k,
+        status: statusQuery.data ?? null,
+        detail: detailQuery.data ?? null,
+        metrics: metricsQuery.data ?? null,
+        ranking: rankingQuery.data ?? null,
+        history: historyItems,
+      };
+      const jsonText = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `experiment_${id}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      messageApi.success("已导出 JSON");
+    } catch {
+      messageApi.error("导出失败");
+    }
+  };
+
   return (
     <div>
       {contextHolder}
@@ -194,9 +222,11 @@ function ExperimentDetailPage() {
               <Button type="primary" onClick={() => setGraphModalOpen(true)}>
                 打开网络视图
               </Button>
+              <Button onClick={() => setHistoryModalOpen(true)}>历史实验记录（{historyItems.length}）</Button>
               <Button onClick={handleRerun} loading={rerunMutation.isPending}>
                 重新运行
               </Button>
+              <Button onClick={handleExportJson}>导出 JSON</Button>
             </Space>
           </Card>
 
@@ -267,7 +297,14 @@ function ExperimentDetailPage() {
             {!graphQuery.isLoading && graphQuery.data ? <NetworkGraph graph={graphQuery.data} /> : null}
           </Modal>
 
-          <Card className="page-card" title="历史实验记录" style={{ marginTop: 16 }}>
+          <Modal
+            title="历史实验记录"
+            open={historyModalOpen}
+            onCancel={() => setHistoryModalOpen(false)}
+            footer={null}
+            width={980}
+            destroyOnClose
+          >
             <Table
               rowKey={(row) => row.experiment_id}
               size="small"
@@ -293,7 +330,7 @@ function ExperimentDetailPage() {
                 { title: "创建时间", dataIndex: "created_at" },
               ]}
             />
-          </Card>
+          </Modal>
         </>
       )}
     </div>

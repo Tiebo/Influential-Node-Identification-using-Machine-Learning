@@ -21,7 +21,6 @@ import { getDataset, getDatasetPreview } from "../api/client";
 
 type NodeMetricKey =
   | "influence"
-  | "pagerank"
   | "degree_centrality"
   | "kshell"
   | "betweenness_centrality"
@@ -102,7 +101,6 @@ function loadSettings(): DatasetVisSettings {
         parsed.nodeMetric &&
         [
           "influence",
-          "pagerank",
           "degree_centrality",
           "kshell",
           "betweenness_centrality",
@@ -267,7 +265,6 @@ function DatasetDetailPage() {
               style={{ width: "100%", marginTop: 6 }}
               options={[
                 { label: "影响力（Influence）", value: "influence" },
-                { label: "PageRank", value: "pagerank" },
                 { label: "度中心性（Degree）", value: "degree_centrality" },
                 { label: "K-shell", value: "kshell" },
                 { label: "介数中心性（Betweenness）", value: "betweenness_centrality" },

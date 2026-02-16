@@ -7,7 +7,7 @@
 - Queue: FastAPI BackgroundTasks with single-runner lock
 - Core services:
   - dataset generation (ER/BA/WS + IC/LT simulation)
-  - experiment execution (degree/pagerank/kshell/xgboost/graphsage)
+  - experiment execution (degree/betweenness/closeness/eigenvector/kshell/xgboost/lightgbm/graphsage/gat)
   - metrics and spread benefit evaluation
 
 ## Frontend

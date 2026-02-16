@@ -17,7 +17,6 @@ class ModelName(str, Enum):
     betweenness = "betweenness"
     closeness = "closeness"
     eigenvector = "eigenvector"
-    pagerank = "pagerank"
     kshell = "kshell"
     xgboost = "xgboost"
     lightgbm = "lightgbm"
@@ -34,7 +33,6 @@ class CreateExperimentRequest(BaseModel):
             ModelName.betweenness,
             ModelName.closeness,
             ModelName.eigenvector,
-            ModelName.pagerank,
             ModelName.kshell,
             ModelName.xgboost,
             ModelName.lightgbm,
