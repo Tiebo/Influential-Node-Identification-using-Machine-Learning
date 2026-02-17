@@ -48,7 +48,6 @@ function MetricsBarChart({ metrics }: Props) {
               name: "Pearson",
               data: pearson,
               barMaxWidth: 20,
-              itemStyle: { color: "#93c5fd" },
               itemStyle: { color: "#9f6d3b" },
             },
           ],
