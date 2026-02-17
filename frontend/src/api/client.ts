@@ -9,6 +9,7 @@ import type {
   ExperimentMetrics,
   ExperimentStatus,
   ExperimentSummary,
+  DiffusionModel,
   GraphView,
   RankingResult,
 } from "./types";
@@ -19,7 +20,8 @@ const api = axios.create({
 });
 
 export async function createDataset(payload: CreateDatasetRequest): Promise<DatasetSummary> {
-  const { data } = await api.post<DatasetSummary>("/datasets", payload);
+  // Dataset generation now computes IC + LT labels synchronously and may take longer than default timeout.
+  const { data } = await api.post<DatasetSummary>("/datasets", payload, { timeout: 10 * 60 * 1000 });
   return data;
 }
 
@@ -33,6 +35,11 @@ export async function listDatasets(limit: number = 100): Promise<DatasetSummary[
     params: { limit },
   });
   return data.items;
+}
+
+export async function deleteDataset(datasetId: string): Promise<{ ok: boolean; deleted_experiments: number }> {
+  const { data } = await api.delete<{ ok: boolean; deleted_experiments: number }>(`/datasets/${datasetId}`);
+  return data;
 }
 
 export async function getDatasetPreview(
@@ -58,6 +65,11 @@ export async function listExperiments(limit: number = 100): Promise<ExperimentSu
   return data.items;
 }
 
+export async function deleteExperiment(experimentId: string): Promise<{ ok: boolean }> {
+  const { data } = await api.delete<{ ok: boolean }>(`/experiments/${experimentId}`);
+  return data;
+}
+
 export async function getExperimentStatus(experimentId: string): Promise<ExperimentStatus> {
   const { data } = await api.get<ExperimentStatus>(`/experiments/${experimentId}/status`);
   return data;
@@ -77,16 +89,21 @@ export async function getExperimentRanking(
   experimentId: string,
   model: string,
   k: number,
+  diffusion: DiffusionModel,
 ): Promise<RankingResult> {
   const { data } = await api.get<RankingResult>(`/experiments/${experimentId}/ranking`, {
-    params: { model, k },
+    params: { model, k, diffusion },
   });
   return data;
 }
 
-export async function getExperimentGraph(experimentId: string, model: string): Promise<GraphView> {
+export async function getExperimentGraph(
+  experimentId: string,
+  model: string,
+  diffusion: DiffusionModel,
+): Promise<GraphView> {
   const { data } = await api.get<GraphView>(`/experiments/${experimentId}/graph`, {
-    params: { model },
+    params: { model, diffusion },
   });
   return data;
 }

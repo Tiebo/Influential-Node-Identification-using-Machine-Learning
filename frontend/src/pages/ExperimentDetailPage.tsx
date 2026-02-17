@@ -13,11 +13,14 @@ import {
   Space,
   Spin,
   Table,
+  Tabs,
   Typography,
 } from "antd";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   createExperiment,
+  getDataset,
+  getDatasetPreview,
   getExperimentDetail,
   getExperimentGraph,
   getExperimentMetrics,
@@ -29,6 +32,7 @@ import SpreadLineChart from "../components/charts/SpreadLineChart";
 import TopKChart from "../components/charts/TopKChart";
 import NetworkGraph from "../components/NetworkGraph";
 import { useExperimentPolling } from "../hooks/useExperimentPolling";
+import type { DiffusionModel } from "../api/types";
 
 const modelOptions = [
   "degree",
@@ -61,6 +65,8 @@ function ExperimentDetailPage() {
   const [k, setK] = useState<number>(20);
   const [graphModalOpen, setGraphModalOpen] = useState<boolean>(false);
   const [historyModalOpen, setHistoryModalOpen] = useState<boolean>(false);
+  const [diffusion, setDiffusion] = useState<DiffusionModel>("IC");
+  const [exporting, setExporting] = useState<boolean>(false);
 
   const statusQuery = useExperimentPolling(id);
   const ready = statusQuery.data?.status === "succeeded";
@@ -72,14 +78,14 @@ function ExperimentDetailPage() {
   });
 
   const rankingQuery = useQuery({
-    queryKey: ["exp-ranking", id, model, k],
-    queryFn: () => getExperimentRanking(id, model, k),
+    queryKey: ["exp-ranking", id, diffusion, model, k],
+    queryFn: () => getExperimentRanking(id, model, k, diffusion),
     enabled: ready,
   });
 
   const graphQuery = useQuery({
-    queryKey: ["exp-graph", id, model],
-    queryFn: () => getExperimentGraph(id, model),
+    queryKey: ["exp-graph", id, diffusion, model],
+    queryFn: () => getExperimentGraph(id, model, diffusion),
     enabled: ready && graphModalOpen,
   });
 
@@ -158,18 +164,48 @@ function ExperimentDetailPage() {
     rerunMutation.mutate(params);
   };
 
-  const handleExportJson = () => {
+  const handleExportJson = async () => {
+    if (exporting) return;
     try {
+      setExporting(true);
+      const datasetId = detailQuery.data?.dataset_id;
+      let datasetDetail = null;
+      let datasetPreview = null;
+      let graphViews: Record<DiffusionModel, unknown> | null = null;
+
+      if (datasetId) {
+        const [detail, preview] = await Promise.all([
+          getDataset(datasetId),
+          getDatasetPreview(datasetId, 0, 1200),
+        ]);
+        datasetDetail = detail;
+        datasetPreview = preview;
+      }
+
+      if (statusQuery.data?.status === "succeeded") {
+        const [graphIc, graphLt] = await Promise.all([
+          getExperimentGraph(id, model, "IC"),
+          getExperimentGraph(id, model, "LT"),
+        ]);
+        graphViews = { IC: graphIc, LT: graphLt };
+      }
+
       const payload = {
         exported_at: new Date().toISOString(),
         experiment_id: id,
         selected_model: model,
+        selected_diffusion: diffusion,
         selected_top_k: k,
         status: statusQuery.data ?? null,
         detail: detailQuery.data ?? null,
         metrics: metricsQuery.data ?? null,
         ranking: rankingQuery.data ?? null,
         history: historyItems,
+        network: {
+          dataset_detail: datasetDetail,
+          dataset_preview_graph_0: datasetPreview,
+          graph_views_by_diffusion_for_selected_model: graphViews,
+        },
       };
       const jsonText = JSON.stringify(payload, null, 2);
       const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
@@ -182,8 +218,11 @@ function ExperimentDetailPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
       messageApi.success("已导出 JSON");
-    } catch {
-      messageApi.error("导出失败");
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "未知错误";
+      messageApi.error(`导出失败：${msg}`);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -226,8 +265,21 @@ function ExperimentDetailPage() {
               <Button onClick={handleRerun} loading={rerunMutation.isPending}>
                 重新运行
               </Button>
-              <Button onClick={handleExportJson}>导出 JSON</Button>
+              <Button onClick={handleExportJson} loading={exporting}>
+                导出 JSON
+              </Button>
             </Space>
+          </Card>
+
+          <Card className="page-card" style={{ marginBottom: 16 }}>
+            <Tabs
+              activeKey={diffusion}
+              onChange={(key) => setDiffusion(key as DiffusionModel)}
+              items={[
+                { key: "IC", label: "IC 结果" },
+                { key: "LT", label: "LT 结果" },
+              ]}
+            />
           </Card>
 
           <Card className="page-card" style={{ marginBottom: 16 }}>
@@ -251,13 +303,13 @@ function ExperimentDetailPage() {
 
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={12}>
-              <MetricsBarChart metrics={metricsQuery.data.metrics} />
+              <MetricsBarChart metrics={metricsQuery.data.metrics[diffusion] ?? {}} />
             </Col>
             <Col xs={24} lg={12}>
-              <SpreadLineChart spread={metricsQuery.data.spread} />
+              <SpreadLineChart spread={metricsQuery.data.spread[diffusion] ?? {}} />
             </Col>
             <Col xs={24} lg={12}>
-              <TopKChart metrics={metricsQuery.data.metrics} />
+              <TopKChart metrics={metricsQuery.data.metrics[diffusion] ?? {}} />
             </Col>
             <Col xs={24} lg={12}>
               <Card className="chart-card" title="前K节点">
@@ -286,7 +338,7 @@ function ExperimentDetailPage() {
           </Row>
 
           <Modal
-            title={`网络视图（图 0）- ${modelLabelMap[model] ?? model}`}
+            title={`网络视图（${diffusion} / 图 0）- ${modelLabelMap[model] ?? model}`}
             open={graphModalOpen}
             onCancel={() => setGraphModalOpen(false)}
             footer={null}

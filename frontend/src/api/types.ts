@@ -9,7 +9,6 @@ export type CreateDatasetRequest = {
   node_count: number;
   graph_count: 1;
   seed: number;
-  diffusion_model: DiffusionModel;
   mc_runs: number;
 };
 
@@ -28,13 +27,15 @@ export type DatasetDetail = DatasetSummary & {
 export type DatasetPreviewNode = {
   id: string;
   label: string;
-  influence: number;
+  influence_ic: number;
+  influence_lt: number;
   degree_centrality: number;
   betweenness_centrality: number;
   closeness_centrality: number;
   eigenvector_centrality: number;
   kshell: number;
-  label_key: number;
+  label_key_ic: number;
+  label_key_lt: number;
   x: number;
   y: number;
 };
@@ -52,10 +53,12 @@ export type DatasetPreview = {
   edge_count: number;
   nodes: DatasetPreviewNode[];
   edges: DatasetPreviewEdge[];
-  node_score_map: Record<string, number>;
-  top_nodes: { node_id: number; influence: number; label_key: number }[];
-  summary: Record<string, number>;
-  influence_histogram: { bin_start: number; bin_end: number; count: number }[];
+  node_score_map_ic: Record<string, number>;
+  node_score_map_lt: Record<string, number>;
+  top_nodes_ic: { node_id: number; influence: number; label_key: number }[];
+  top_nodes_lt: { node_id: number; influence: number; label_key: number }[];
+  summary: Record<DiffusionModel, Record<string, number>>;
+  influence_histogram: Record<DiffusionModel, { bin_start: number; bin_end: number; count: number }[]>;
 };
 
 export type CreateExperimentRequest = {
@@ -76,6 +79,7 @@ export type CreateExperimentRequest = {
   train_ratio: number;
   val_ratio: number;
   seed: number;
+  diffusions: DiffusionModel[];
 };
 
 export type ExperimentSummary = {
@@ -108,8 +112,8 @@ export type ExperimentStatus = {
 export type ExperimentMetrics = {
   experiment_id: string;
   task_type: "classification" | "ranking";
-  metrics: Record<string, Record<string, number | null>>;
-  spread: Record<string, Record<string, number>>;
+  metrics: Record<DiffusionModel, Record<string, Record<string, number | null>>>;
+  spread: Record<DiffusionModel, Record<string, Record<string, number>>>;
 };
 
 export type RankingItem = {
@@ -120,6 +124,7 @@ export type RankingItem = {
 
 export type RankingResult = {
   experiment_id: string;
+  diffusion: DiffusionModel;
   model:
     | "degree"
     | "betweenness"
@@ -139,6 +144,7 @@ export type GraphEdge = { id: string; source: string; target: string };
 
 export type GraphView = {
   experiment_id: string;
+  diffusion: DiffusionModel;
   model:
     | "degree"
     | "betweenness"

@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
 from app.api.deps import dataset_service, experiment_repo, experiment_service, orchestrator
 from app.repositories.datasets import DatasetRepository
+from app.schemas.dataset import DiffusionModel
 from app.services.number_utils import r4
 from app.schemas.experiment import (
     CreateExperimentRequest,
@@ -72,30 +73,40 @@ def get_experiment_detail(experiment_id: str) -> ExperimentDetail:
 @router.get("/{experiment_id}/metrics", response_model=ExperimentMetrics)
 def get_experiment_metrics(experiment_id: str) -> ExperimentMetrics:
     result = experiment_service.get_result(experiment_id)
+    metrics_by_diffusion: dict[str, dict[str, dict[str, float | None]]] = {}
+    spread_by_diffusion: dict[str, dict[str, dict[str, float]]] = {}
+    for diffusion, payload in result.get("diffusions", {}).items():
+        metrics_by_diffusion[diffusion] = payload.get("metrics", {})
+        spread_by_diffusion[diffusion] = payload.get("spread", {})
     return ExperimentMetrics(
         experiment_id=experiment_id,
         task_type=result["task_type"],
-        metrics=result["metrics"],
-        spread=result["spread"],
+        metrics=metrics_by_diffusion,
+        spread=spread_by_diffusion,
     )
 
 
 @router.get("/{experiment_id}/ranking", response_model=RankingResult)
 def get_ranking(
     experiment_id: str,
+    diffusion: DiffusionModel = Query(...),
     model: ModelName = Query(default=ModelName.degree),
     k: int = Query(default=20, ge=1, le=1000),
 ) -> RankingResult:
     result = experiment_service.get_result(experiment_id)
-    items = result["rankings"].get(model.value)
+    diffusion_payload = result.get("diffusions", {}).get(diffusion.value)
+    if diffusion_payload is None:
+        raise HTTPException(status_code=404, detail=f"diffusion '{diffusion.value}' not in experiment")
+    items = diffusion_payload.get("rankings", {}).get(model.value)
     if items is None:
         raise HTTPException(status_code=404, detail=f"model '{model.value}' not in experiment")
-    return RankingResult(experiment_id=experiment_id, model=model, top_k=k, items=items[:k])
+    return RankingResult(experiment_id=experiment_id, diffusion=diffusion, model=model, top_k=k, items=items[:k])
 
 
 @router.get("/{experiment_id}/graph", response_model=GraphView)
 def get_graph_view(
     experiment_id: str,
+    diffusion: DiffusionModel = Query(...),
     model: ModelName = Query(default=ModelName.degree),
 ) -> GraphView:
     exp_row = experiment_repo.get(experiment_id)
@@ -103,7 +114,10 @@ def get_graph_view(
         raise HTTPException(status_code=404, detail="experiment not found")
 
     result = experiment_service.get_result(experiment_id)
-    score_map = result["node_scores"].get(model.value)
+    diffusion_payload = result.get("diffusions", {}).get(diffusion.value)
+    if diffusion_payload is None:
+        raise HTTPException(status_code=404, detail=f"diffusion '{diffusion.value}' not in experiment")
+    score_map = diffusion_payload.get("node_scores", {}).get(model.value)
     if score_map is None:
         raise HTTPException(status_code=404, detail=f"model '{model.value}' not in experiment")
 
@@ -146,6 +160,7 @@ def get_graph_view(
 
     return GraphView(
         experiment_id=experiment_id,
+        diffusion=diffusion,
         model=model,
         nodes=nodes,
         edges=edges,
@@ -166,3 +181,11 @@ def list_experiments(limit: int = Query(default=20, ge=1, le=100)) -> Experiment
         for row in rows
     ]
     return ExperimentListResponse(items=items)
+
+
+@router.delete("/{experiment_id}")
+def delete_experiment(experiment_id: str) -> dict[str, bool]:
+    deleted = experiment_service.delete_experiment(experiment_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="experiment not found")
+    return {"ok": True}

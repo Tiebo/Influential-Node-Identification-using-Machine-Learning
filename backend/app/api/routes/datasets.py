@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.api.deps import dataset_service
+from app.api.deps import dataset_service, experiment_repo, experiment_service
 from app.schemas.dataset import (
     CreateDatasetRequest,
     DatasetDetail,
@@ -52,3 +52,22 @@ def get_dataset_preview(
 @router.get("", response_model=DatasetListResponse)
 def list_datasets(limit: int = Query(default=20, ge=1, le=100)) -> DatasetListResponse:
     return DatasetListResponse(items=dataset_service.list_datasets(limit=limit))
+
+
+@router.delete("/{dataset_id}")
+def delete_dataset(dataset_id: str) -> dict[str, int | bool]:
+    dataset = dataset_service.get_dataset(dataset_id)
+    if not dataset:
+        raise HTTPException(status_code=404, detail="dataset not found")
+
+    related_experiments = experiment_repo.list_by_dataset(dataset_id)
+    deleted_experiments = 0
+    for row in related_experiments:
+        if experiment_service.delete_experiment(row["id"]):
+            deleted_experiments += 1
+
+    deleted_dataset = dataset_service.delete_dataset(dataset_id)
+    return {
+        "ok": bool(deleted_dataset),
+        "deleted_experiments": deleted_experiments,
+    }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -17,13 +18,15 @@ from app.services.graph_generator import generate_graph_with_attributes
 from app.services.number_utils import r4, round_nested_floats
 
 REQUIRED_PREVIEW_NODE_FIELDS = [
-    "influence",
+    "influence_ic",
+    "influence_lt",
     "degree_centrality",
     "betweenness_centrality",
     "closeness_centrality",
     "eigenvector_centrality",
     "kshell",
-    "label_key",
+    "label_key_ic",
+    "label_key_lt",
 ]
 
 
@@ -65,30 +68,30 @@ class DatasetService:
                 eigenvector = {n: 0.0 for n in graph.nodes()}
             kshell = nx.core_number(graph)
 
-            influence = np.zeros(payload.node_count, dtype=float)
-            for node_id in range(payload.node_count):
-                spread_total = 0.0
-                for run_idx in range(payload.mc_runs):
-                    run_rng = np.random.default_rng(payload.seed + graph_idx * 10_000 + node_id * 97 + run_idx)
-                    if payload.diffusion_model == DiffusionModel.IC:
-                        spread_total += simulate_ic(
-                            graph,
-                            [node_id],
-                            generated.activity,
-                            generated.trust,
-                            run_rng,
-                        )
-                    else:
-                        spread_total += simulate_lt(
-                            graph,
-                            [node_id],
-                            generated.activity,
-                            run_rng,
-                        )
-                influence[node_id] = spread_total / payload.mc_runs
+            influence_ic = self._compute_influence(
+                graph=graph,
+                activity=generated.activity,
+                trust=generated.trust,
+                seed=payload.seed,
+                graph_idx=graph_idx,
+                node_count=payload.node_count,
+                mc_runs=payload.mc_runs,
+                diffusion=DiffusionModel.IC,
+            )
+            influence_lt = self._compute_influence(
+                graph=graph,
+                activity=generated.activity,
+                trust=generated.trust,
+                seed=payload.seed,
+                graph_idx=graph_idx,
+                node_count=payload.node_count,
+                mc_runs=payload.mc_runs,
+                diffusion=DiffusionModel.LT,
+            )
 
             top_count = max(1, int(payload.node_count * 0.1))
-            top_nodes = set(np.argsort(-influence)[:top_count].tolist())
+            top_nodes_ic = set(np.argsort(-influence_ic)[:top_count].tolist())
+            top_nodes_lt = set(np.argsort(-influence_lt)[:top_count].tolist())
 
             nodes_df = pd.DataFrame(
                 {
@@ -105,8 +108,10 @@ class DatasetService:
                     "closeness_centrality": [closeness[n] for n in range(payload.node_count)],
                     "eigenvector_centrality": [eigenvector[n] for n in range(payload.node_count)],
                     "kshell": [float(kshell[n]) for n in range(payload.node_count)],
-                    "influence": influence,
-                    "label_key": [1 if n in top_nodes else 0 for n in range(payload.node_count)],
+                    "influence_ic": influence_ic,
+                    "influence_lt": influence_lt,
+                    "label_key_ic": [1 if n in top_nodes_ic else 0 for n in range(payload.node_count)],
+                    "label_key_lt": [1 if n in top_nodes_lt else 0 for n in range(payload.node_count)],
                 }
             )
 
@@ -140,8 +145,10 @@ class DatasetService:
             "node_count": int(payload.node_count),
             "total_nodes": int(all_nodes_df.shape[0]),
             "total_edges": int(all_edges_df.shape[0]),
-            "avg_influence": r4(float(all_nodes_df["influence"].mean())),
-            "positive_ratio": r4(float(all_nodes_df["label_key"].mean())),
+            "avg_influence_ic": r4(float(all_nodes_df["influence_ic"].mean())),
+            "avg_influence_lt": r4(float(all_nodes_df["influence_lt"].mean())),
+            "positive_ratio_ic": r4(float(all_nodes_df["label_key_ic"].mean())),
+            "positive_ratio_lt": r4(float(all_nodes_df["label_key_lt"].mean())),
         }
         file_index = {
             "dataset_dir": str(dataset_dir),
@@ -202,6 +209,16 @@ class DatasetService:
             for row in rows
         ]
 
+    def delete_dataset(self, dataset_id: str) -> bool:
+        detail = self.get_dataset(dataset_id)
+        if not detail:
+            return False
+        removed = self.repository.delete(dataset_id)
+        dataset_dir = Path(str(detail.file_index.get("dataset_dir", "")))
+        if dataset_dir.exists():
+            shutil.rmtree(dataset_dir, ignore_errors=True)
+        return removed
+
     def get_dataset_preview(self, dataset_id: str, graph_id: int, max_nodes: int = 800) -> DatasetPreview | None:
         detail = self.get_dataset(dataset_id)
         if not detail:
@@ -248,8 +265,12 @@ class DatasetService:
 
         graph_nodes_df = graph_nodes_df.sort_values("node_id").reset_index(drop=True)
         if graph_nodes_df.shape[0] > max_nodes:
+            influence_for_keep = np.maximum(
+                graph_nodes_df["influence_ic"].to_numpy(dtype=float),
+                graph_nodes_df["influence_lt"].to_numpy(dtype=float),
+            )
             keep_nodes = set(
-                graph_nodes_df.nlargest(max_nodes, "influence")["node_id"].astype(int).tolist()
+                graph_nodes_df.iloc[np.argsort(-influence_for_keep)[:max_nodes]]["node_id"].astype(int).tolist()
             )
             graph_nodes_df = graph_nodes_df[graph_nodes_df["node_id"].isin(keep_nodes)].copy()
             graph_edges_df = graph_edges_df[
@@ -277,13 +298,15 @@ class DatasetService:
             {
                 "id": str(int(row.node_id)),
                 "label": f"N{int(row.node_id)}",
-                "influence": r4(float(row.influence)),
+                "influence_ic": r4(float(row.influence_ic)),
+                "influence_lt": r4(float(row.influence_lt)),
                 "degree_centrality": r4(float(row.degree_centrality)),
                 "betweenness_centrality": r4(float(row.betweenness_centrality)),
                 "closeness_centrality": r4(float(row.closeness_centrality)),
                 "eigenvector_centrality": r4(float(row.eigenvector_centrality)),
                 "kshell": r4(float(row.kshell)),
-                "label_key": int(row.label_key),
+                "label_key_ic": int(row.label_key_ic),
+                "label_key_lt": int(row.label_key_lt),
                 "x": r4(float((positions[int(row.node_id)][0] - x_min) / x_range * 1200)),
                 "y": r4(float((positions[int(row.node_id)][1] - y_min) / y_range * 1200)),
             }
@@ -297,39 +320,63 @@ class DatasetService:
             }
             for row in graph_edges_df.itertuples(index=False)
         ]
-        node_score_map = {
-            str(int(row.node_id)): r4(float(row.influence))
-            for row in graph_nodes_df.itertuples(index=False)
-        }
 
-        top_nodes_df = graph_nodes_df.nlargest(20, "influence")[["node_id", "influence", "label_key"]]
-        top_nodes = [
+        node_score_map_ic = {str(int(row.node_id)): r4(float(row.influence_ic)) for row in graph_nodes_df.itertuples(index=False)}
+        node_score_map_lt = {str(int(row.node_id)): r4(float(row.influence_lt)) for row in graph_nodes_df.itertuples(index=False)}
+
+        top_nodes_ic_df = graph_nodes_df.nlargest(20, "influence_ic")[["node_id", "influence_ic", "label_key_ic"]]
+        top_nodes_lt_df = graph_nodes_df.nlargest(20, "influence_lt")[["node_id", "influence_lt", "label_key_lt"]]
+        top_nodes_ic = [
             {
                 "node_id": int(row.node_id),
-                "influence": r4(float(row.influence)),
-                "label_key": int(row.label_key),
+                "influence": r4(float(row.influence_ic)),
+                "label_key": int(row.label_key_ic),
             }
-            for row in top_nodes_df.itertuples(index=False)
+            for row in top_nodes_ic_df.itertuples(index=False)
+        ]
+        top_nodes_lt = [
+            {
+                "node_id": int(row.node_id),
+                "influence": r4(float(row.influence_lt)),
+                "label_key": int(row.label_key_lt),
+            }
+            for row in top_nodes_lt_df.itertuples(index=False)
         ]
 
-        hist_counts, hist_edges = np.histogram(
-            graph_nodes_df["influence"].to_numpy(dtype=float),
-            bins=10,
-        )
-        influence_histogram = [
-            {
-                "bin_start": r4(float(hist_edges[i])),
-                "bin_end": r4(float(hist_edges[i + 1])),
-                "count": r4(float(hist_counts[i])),
-            }
-            for i in range(len(hist_counts))
-        ]
+        hist_counts_ic, hist_edges_ic = np.histogram(graph_nodes_df["influence_ic"].to_numpy(dtype=float), bins=10)
+        hist_counts_lt, hist_edges_lt = np.histogram(graph_nodes_df["influence_lt"].to_numpy(dtype=float), bins=10)
+        influence_histogram = {
+            "IC": [
+                {
+                    "bin_start": r4(float(hist_edges_ic[i])),
+                    "bin_end": r4(float(hist_edges_ic[i + 1])),
+                    "count": r4(float(hist_counts_ic[i])),
+                }
+                for i in range(len(hist_counts_ic))
+            ],
+            "LT": [
+                {
+                    "bin_start": r4(float(hist_edges_lt[i])),
+                    "bin_end": r4(float(hist_edges_lt[i + 1])),
+                    "count": r4(float(hist_counts_lt[i])),
+                }
+                for i in range(len(hist_counts_lt))
+            ],
+        }
 
         summary = {
-            "avg_influence": r4(float(graph_nodes_df["influence"].mean())),
-            "std_influence": r4(float(graph_nodes_df["influence"].std(ddof=0))),
-            "positive_ratio": r4(float(graph_nodes_df["label_key"].mean())),
-            "avg_degree": r4(float(graph_nodes_df["degree_centrality"].mean())),
+            "IC": {
+                "avg_influence": r4(float(graph_nodes_df["influence_ic"].mean())),
+                "std_influence": r4(float(graph_nodes_df["influence_ic"].std(ddof=0))),
+                "positive_ratio": r4(float(graph_nodes_df["label_key_ic"].mean())),
+                "avg_degree": r4(float(graph_nodes_df["degree_centrality"].mean())),
+            },
+            "LT": {
+                "avg_influence": r4(float(graph_nodes_df["influence_lt"].mean())),
+                "std_influence": r4(float(graph_nodes_df["influence_lt"].std(ddof=0))),
+                "positive_ratio": r4(float(graph_nodes_df["label_key_lt"].mean())),
+                "avg_degree": r4(float(graph_nodes_df["degree_centrality"].mean())),
+            },
         }
 
         preview = DatasetPreview(
@@ -339,8 +386,10 @@ class DatasetService:
             edge_count=int(graph_edges_df.shape[0]),
             nodes=nodes,
             edges=edges,
-            node_score_map=node_score_map,
-            top_nodes=top_nodes,
+            node_score_map_ic=node_score_map_ic,
+            node_score_map_lt=node_score_map_lt,
+            top_nodes_ic=top_nodes_ic,
+            top_nodes_lt=top_nodes_lt,
             summary=summary,
             influence_histogram=influence_histogram,
         )
@@ -371,8 +420,6 @@ class DatasetService:
         if not all(field in first for field in REQUIRED_PREVIEW_NODE_FIELDS):
             return False
 
-        # Old caches may contain placeholder zeros for newly added centralities.
-        # If graph has edges and both degree/closeness are all zeros, force rebuild.
         edge_count = int(cached.get("edge_count", 0) or 0)
         if edge_count > 0:
             degree_vals = [float(n.get("degree_centrality", 0.0) or 0.0) for n in nodes if isinstance(n, dict)]
@@ -397,7 +444,6 @@ class DatasetService:
         missing = [col for col in required_columns if col not in graph_nodes_df.columns]
         suspicious_zero = []
         if edge_total > 0:
-            # In non-empty graphs, these two should not both stay all-zero.
             for col in ["degree_centrality", "closeness_centrality"]:
                 if col in graph_nodes_df.columns:
                     col_vals = pd.to_numeric(graph_nodes_df[col], errors="coerce").fillna(0.0).to_numpy(dtype=float)
@@ -441,3 +487,41 @@ class DatasetService:
         for col in need_recompute:
             values = centrality_maps.get(col, {})
             graph_nodes_df[col] = [float(values.get(int(node_id), 0.0)) for node_id in node_ids]
+
+    @staticmethod
+    def _compute_influence(
+        *,
+        graph: nx.Graph,
+        activity: np.ndarray,
+        trust: np.ndarray,
+        seed: int,
+        graph_idx: int,
+        node_count: int,
+        mc_runs: int,
+        diffusion: DiffusionModel,
+    ) -> np.ndarray:
+        influence = np.zeros(node_count, dtype=float)
+        diffusion_seed_offset = 0 if diffusion == DiffusionModel.IC else 10_000_000
+        for node_id in range(node_count):
+            spread_total = 0.0
+            for run_idx in range(mc_runs):
+                run_rng = np.random.default_rng(
+                    seed + diffusion_seed_offset + graph_idx * 100_000 + node_id * 97 + run_idx
+                )
+                if diffusion == DiffusionModel.IC:
+                    spread_total += simulate_ic(
+                        graph,
+                        [node_id],
+                        activity,
+                        trust,
+                        run_rng,
+                    )
+                else:
+                    spread_total += simulate_lt(
+                        graph,
+                        [node_id],
+                        activity,
+                        run_rng,
+                    )
+            influence[node_id] = spread_total / mc_runs
+        return influence

@@ -23,7 +23,6 @@ class CreateDatasetRequest(BaseModel):
     node_count: int = Field(ge=50, le=20000)
     graph_count: int = Field(default=1, ge=1, le=1)
     seed: int = Field(default=42, ge=0, le=10_000_000)
-    diffusion_model: DiffusionModel = DiffusionModel.IC
     mc_runs: int = Field(default=8, ge=1, le=100)
 
 
@@ -50,7 +49,9 @@ class DatasetPreview(BaseModel):
     edge_count: int
     nodes: list[dict[str, Any]]
     edges: list[dict[str, Any]]
-    node_score_map: dict[str, float]
-    top_nodes: list[dict[str, Any]]
-    summary: dict[str, float]
-    influence_histogram: list[dict[str, float]]
+    node_score_map_ic: dict[str, float]
+    node_score_map_lt: dict[str, float]
+    top_nodes_ic: list[dict[str, Any]]
+    top_nodes_lt: list[dict[str, Any]]
+    summary: dict[str, dict[str, float]]
+    influence_histogram: dict[str, list[dict[str, float]]]

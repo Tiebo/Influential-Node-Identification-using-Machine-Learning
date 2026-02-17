@@ -179,3 +179,42 @@ echo "  后端: $LOG_DIR/backend.log"
 echo "  前端: $LOG_DIR/frontend.log"
 say "停止命令:"
 echo "  kill \$(cat '$RUN_DIR/backend.pid' '$RUN_DIR/frontend.pid' 2>/dev/null)"
+
+shutdown_services() {
+  say "收到退出信号，正在停止服务..."
+  if [[ -f "$RUN_DIR/backend.pid" ]]; then
+    kill "$(cat "$RUN_DIR/backend.pid")" 2>/dev/null || true
+  fi
+  if [[ -f "$RUN_DIR/frontend.pid" ]]; then
+    kill "$(cat "$RUN_DIR/frontend.pid")" 2>/dev/null || true
+  fi
+  say "服务已停止"
+  exit 0
+}
+
+trap shutdown_services INT TERM
+
+say "服务保持运行中，按 Ctrl+C 可停止服务。"
+while true; do
+  sleep 5
+
+  backend_pid_file=""
+  frontend_pid_file=""
+  [[ -f "$RUN_DIR/backend.pid" ]] && backend_pid_file="$(cat "$RUN_DIR/backend.pid")"
+  [[ -f "$RUN_DIR/frontend.pid" ]] && frontend_pid_file="$(cat "$RUN_DIR/frontend.pid")"
+
+  if [[ -z "$backend_pid_file" || -z "$frontend_pid_file" ]]; then
+    warn "PID 文件缺失，退出守护。"
+    exit 1
+  fi
+
+  if ! kill -0 "$backend_pid_file" 2>/dev/null; then
+    warn "后端进程已退出，请查看日志: $LOG_DIR/backend.log"
+    exit 1
+  fi
+
+  if ! kill -0 "$frontend_pid_file" 2>/dev/null; then
+    warn "前端进程已退出，请查看日志: $LOG_DIR/frontend.log"
+    exit 1
+  fi
+done

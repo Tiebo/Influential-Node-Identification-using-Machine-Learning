@@ -4,6 +4,7 @@ import {
   DashboardOutlined,
   DatabaseOutlined,
   ExperimentOutlined,
+  DeleteOutlined,
 } from "@ant-design/icons";
 import OverviewPage from "./pages/OverviewPage";
 import DatasetCreatePage from "./pages/DatasetCreatePage";
@@ -11,6 +12,7 @@ import DatasetDetailPage from "./pages/DatasetDetailPage";
 import DatasetGraphStatsPage from "./pages/DatasetGraphStatsPage";
 import ExperimentCreatePage from "./pages/ExperimentCreatePage";
 import ExperimentDetailPage from "./pages/ExperimentDetailPage";
+import DataManagePage from "./pages/DataManagePage";
 
 const { Header, Content, Sider } = Layout;
 
@@ -48,6 +50,11 @@ function App() {
               icon: <ExperimentOutlined />,
               label: <Link to="/experiments/new">创建实验</Link>,
             },
+            {
+              key: "/data/manage",
+              icon: <DeleteOutlined />,
+              label: <Link to="/data/manage">数据管理</Link>,
+            },
           ]}
         />
       </Sider>
@@ -61,6 +68,7 @@ function App() {
             <Route path="/datasets/:id/graph-stats" element={<DatasetGraphStatsPage />} />
             <Route path="/experiments/new" element={<ExperimentCreatePage />} />
             <Route path="/experiments/:id" element={<ExperimentDetailPage />} />
+            <Route path="/data/manage" element={<DataManagePage />} />
           </Routes>
         </Content>
       </Layout>

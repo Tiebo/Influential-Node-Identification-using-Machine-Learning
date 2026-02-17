@@ -1,0 +1,31 @@
+{
+  "dataset_id": "4ad826c30c00",
+  "params": {
+    "graph_type": "WS",
+    "node_count": 1000,
+    "graph_count": 1,
+    "seed": 42,
+    "diffusion_model": "IC",
+    "mc_runs": 8
+  },
+  "stats": {
+    "graph_count": 1,
+    "node_count": 1000,
+    "total_nodes": 1000,
+    "total_edges": 6000,
+    "avg_influence": 109.5144,
+    "positive_ratio": 0.1
+  },
+  "file_index": {
+    "dataset_dir": "/Volumes/t7/code/tiebo/bishe/storage/datasets/4ad826c30c00",
+    "all_nodes_path": "/Volumes/t7/code/tiebo/bishe/storage/datasets/4ad826c30c00/all_nodes.parquet",
+    "all_edges_path": "/Volumes/t7/code/tiebo/bishe/storage/datasets/4ad826c30c00/all_edges.parquet",
+    "graphs": [
+      {
+        "graph_id": 0,
+        "nodes_path": "/Volumes/t7/code/tiebo/bishe/storage/datasets/4ad826c30c00/graph_0_nodes.parquet",
+        "edges_path": "/Volumes/t7/code/tiebo/bishe/storage/datasets/4ad826c30c00/graph_0_edges.parquet"
+      }
+    ]
+  }
+}

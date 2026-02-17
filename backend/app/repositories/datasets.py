@@ -49,6 +49,11 @@ class DatasetRepository:
             ).fetchall()
         return [self._to_dict(row) for row in rows]
 
+    def delete(self, dataset_id: str) -> bool:
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
+            return cur.rowcount > 0
+
     @staticmethod
     def _to_dict(row: Any) -> dict[str, Any]:
         return {

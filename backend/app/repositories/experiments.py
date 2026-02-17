@@ -54,6 +54,24 @@ class ExperimentRepository:
             ).fetchall()
         return [self._to_dict(row) for row in rows]
 
+    def list_by_dataset(self, dataset_id: str) -> list[dict[str, Any]]:
+        with get_conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM experiments WHERE dataset_id = ? ORDER BY created_at DESC",
+                (dataset_id,),
+            ).fetchall()
+        return [self._to_dict(row) for row in rows]
+
+    def delete(self, experiment_id: str) -> bool:
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM experiments WHERE id = ?", (experiment_id,))
+            return cur.rowcount > 0
+
+    def delete_by_dataset(self, dataset_id: str) -> int:
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM experiments WHERE dataset_id = ?", (dataset_id,))
+            return int(cur.rowcount)
+
     def pop_next_queued(self) -> dict[str, Any] | None:
         with get_conn() as conn:
             row = conn.execute(

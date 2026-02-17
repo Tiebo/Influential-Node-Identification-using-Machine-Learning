@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
+from app.schemas.dataset import DiffusionModel
 
 
 class TaskType(str, Enum):
@@ -44,6 +45,7 @@ class CreateExperimentRequest(BaseModel):
     train_ratio: float = Field(default=0.7, gt=0, lt=1)
     val_ratio: float = Field(default=0.1, ge=0, lt=1)
     seed: int = Field(default=42, ge=0, le=10_000_000)
+    diffusions: list[DiffusionModel] = Field(default_factory=lambda: [DiffusionModel.IC, DiffusionModel.LT])
 
     @model_validator(mode="after")
     def validate_split(self) -> "CreateExperimentRequest":
@@ -51,6 +53,8 @@ class CreateExperimentRequest(BaseModel):
             raise ValueError("train_ratio + val_ratio must be < 0.95")
         if not self.models:
             raise ValueError("models cannot be empty")
+        if not self.diffusions:
+            raise ValueError("diffusions cannot be empty")
         return self
 
 
@@ -72,12 +76,13 @@ class ExperimentStatus(BaseModel):
 class ExperimentMetrics(BaseModel):
     experiment_id: str
     task_type: TaskType
-    metrics: dict[str, dict[str, float | None]]
-    spread: dict[str, dict[str, float]]
+    metrics: dict[str, dict[str, dict[str, float | None]]]
+    spread: dict[str, dict[str, dict[str, float]]]
 
 
 class RankingResult(BaseModel):
     experiment_id: str
+    diffusion: DiffusionModel
     model: ModelName
     top_k: int
     items: list[dict[str, Any]]
@@ -85,6 +90,7 @@ class RankingResult(BaseModel):
 
 class GraphView(BaseModel):
     experiment_id: str
+    diffusion: DiffusionModel
     model: ModelName
     nodes: list[dict[str, Any]]
     edges: list[dict[str, Any]]

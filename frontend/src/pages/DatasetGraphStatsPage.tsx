@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, Col, Descriptions, Row, Spin, Statistic, Table, Tabs, Typography } from "antd";
+import { Card, Col, Descriptions, Row, Select, Spin, Statistic, Table, Tabs, Typography } from "antd";
 import ReactECharts from "echarts-for-react";
 import { useParams } from "react-router-dom";
 import { getDataset, getDatasetPreview } from "../api/client";
+import type { DiffusionModel } from "../api/types";
 
 type MetricKey =
   | "degree_centrality"
@@ -11,7 +12,8 @@ type MetricKey =
   | "closeness_centrality"
   | "eigenvector_centrality"
   | "kshell"
-  | "influence";
+  | "influence_ic"
+  | "influence_lt";
 
 const METRIC_LABELS: Record<MetricKey, string> = {
   degree_centrality: "度中心性",
@@ -19,7 +21,8 @@ const METRIC_LABELS: Record<MetricKey, string> = {
   closeness_centrality: "接近中心性",
   eigenvector_centrality: "特征向量中心性",
   kshell: "K-shell",
-  influence: "影响力",
+  influence_ic: "影响力（IC）",
+  influence_lt: "影响力（LT）",
 };
 
 function to4(value: unknown): number {
@@ -87,6 +90,7 @@ function buildDescendingRankMap<T extends { id: string | number }>(
 
 function DatasetGraphStatsPage() {
   const { id = "" } = useParams();
+  const [diffusion, setDiffusion] = useState<DiffusionModel>("IC");
 
   const datasetQuery = useQuery({
     queryKey: ["dataset", id],
@@ -101,6 +105,8 @@ function DatasetGraphStatsPage() {
   });
 
   const preview = previewQuery.data;
+  const influenceKey: "influence_ic" | "influence_lt" = diffusion === "IC" ? "influence_ic" : "influence_lt";
+  const labelKey: "label_key_ic" | "label_key_lt" = diffusion === "IC" ? "label_key_ic" : "label_key_lt";
 
   const metricStats = useMemo(() => {
     if (!preview) return [];
@@ -110,7 +116,7 @@ function DatasetGraphStatsPage() {
       "closeness_centrality",
       "eigenvector_centrality",
       "kshell",
-      "influence",
+      influenceKey,
     ];
     return keys.map((key) => {
       const values = preview.nodes.map((n) => to4(n[key]));
@@ -125,12 +131,12 @@ function DatasetGraphStatsPage() {
         max: to4(max),
       };
     });
-  }, [preview]);
+  }, [influenceKey, preview]);
 
   const nodeRows = useMemo(() => {
     if (!preview) return [];
     const rankedIds = [...preview.nodes]
-      .sort((a, b) => Number(b.influence ?? 0) - Number(a.influence ?? 0))
+      .sort((a, b) => Number(b[influenceKey] ?? 0) - Number(a[influenceKey] ?? 0))
       .map((node, index) => [String(node.id), index + 1] as const);
     const rankMap = new Map<string, number>(rankedIds);
     const degreeRankMap = buildDescendingRankMap(preview.nodes, (node) => Number(node.degree_centrality ?? 0));
@@ -142,7 +148,7 @@ function DatasetGraphStatsPage() {
     return preview.nodes.map((node) => ({
       node_id: Number(node.id),
       influence_rank: rankMap.get(String(node.id)) ?? 0,
-      influence: to4(node.influence),
+      influence: to4(node[influenceKey]),
       degree_centrality: to4(node.degree_centrality),
       degree_rank: degreeRankMap.get(String(node.id)) ?? 0,
       betweenness_centrality: to4(node.betweenness_centrality),
@@ -153,9 +159,9 @@ function DatasetGraphStatsPage() {
       eigenvector_rank: eigenvectorRankMap.get(String(node.id)) ?? 0,
       kshell: to4(node.kshell),
       kshell_rank: kshellRankMap.get(String(node.id)) ?? 0,
-      label_key: node.label_key,
+      label_key: node[labelKey],
     }));
-  }, [preview]);
+  }, [influenceKey, labelKey, preview]);
 
   const corrHeatmapOption = useMemo(() => {
     if (!preview) return {};
@@ -165,7 +171,7 @@ function DatasetGraphStatsPage() {
       "closeness_centrality",
       "eigenvector_centrality",
       "kshell",
-      "influence",
+      influenceKey,
     ];
     const labels = keys.map((k) => METRIC_LABELS[k]);
     const seriesData: [number, number, number][] = [];
@@ -203,7 +209,7 @@ function DatasetGraphStatsPage() {
         },
       ],
     };
-  }, [preview]);
+  }, [influenceKey, preview]);
 
   const networkSummary = useMemo(() => {
     if (!preview) {
@@ -387,10 +393,24 @@ function DatasetGraphStatsPage() {
             <Statistic title="边数" value={preview.edge_count} />
           </Col>
           <Col xs={12} md={6}>
-            <Statistic title="平均影响力" value={preview.summary.avg_influence} precision={4} />
+            <Statistic title={`平均影响力（${diffusion}）`} value={preview.summary[diffusion].avg_influence} precision={4} />
           </Col>
           <Col xs={12} md={6}>
-            <Statistic title="关键节点占比" value={preview.summary.positive_ratio} precision={4} />
+            <Statistic title={`关键节点占比（${diffusion}）`} value={preview.summary[diffusion].positive_ratio} precision={4} />
+          </Col>
+        </Row>
+        <Row style={{ marginTop: 10 }}>
+          <Col>
+            <Typography.Text style={{ marginRight: 8 }}>扩散维度</Typography.Text>
+            <Select
+              value={diffusion}
+              onChange={(value) => setDiffusion(value)}
+              options={[
+                { label: "IC", value: "IC" },
+                { label: "LT", value: "LT" },
+              ]}
+              style={{ width: 120 }}
+            />
           </Col>
         </Row>
       </Card>

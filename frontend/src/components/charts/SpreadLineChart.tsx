@@ -5,7 +5,7 @@ type Props = {
 };
 
 function SpreadLineChart({ spread }: Props) {
-  const models = Object.keys(spread);
+  const models = Object.keys(spread).sort((a, b) => (spread[b].coverage ?? 0) - (spread[a].coverage ?? 0));
   const coverage = models.map((m) => spread[m].coverage ?? 0);
   const avgSpread = models.map((m) => spread[m].avg_spread ?? 0);
 
@@ -14,28 +14,31 @@ function SpreadLineChart({ spread }: Props) {
       <ReactECharts
         option={{
           title: { text: "传播收益对比" },
-          tooltip: { trigger: "axis" },
+          tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
           legend: { data: ["覆盖率", "平均传播规模"] },
-          xAxis: { type: "category", data: models },
+          grid: { left: 56, right: 56, top: 60, bottom: 64 },
+          xAxis: { type: "category", data: models, axisLabel: { rotate: 20 } },
           yAxis: [
             { type: "value", name: "覆盖率", min: 0, max: 1 },
             { type: "value", name: "传播规模" },
           ],
           series: [
             {
-              type: "line",
+              type: "bar",
               name: "覆盖率",
               data: coverage,
-              smooth: true,
-              itemStyle: { color: "#3f7d55" },
+              barMaxWidth: 26,
+              label: { show: true, position: "top", formatter: ({ value }: { value: number }) => value.toFixed(2) },
+              itemStyle: { color: "#2f6f4f" },
             },
             {
-              type: "line",
+              type: "bar",
               name: "平均传播规模",
               yAxisIndex: 1,
               data: avgSpread,
-              smooth: true,
-              itemStyle: { color: "#9f5d3b" },
+              barMaxWidth: 26,
+              label: { show: true, position: "top" },
+              itemStyle: { color: "#8a5a35" },
             },
           ],
         }}

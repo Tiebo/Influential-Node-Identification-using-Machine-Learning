@@ -18,9 +18,11 @@ import ReactECharts from "echarts-for-react";
 import CytoscapeComponent from "react-cytoscapejs";
 import { useNavigate, useParams } from "react-router-dom";
 import { getDataset, getDatasetPreview } from "../api/client";
+import type { DiffusionModel } from "../api/types";
 
 type NodeMetricKey =
-  | "influence"
+  | "influence_ic"
+  | "influence_lt"
   | "degree_centrality"
   | "kshell"
   | "betweenness_centrality"
@@ -41,7 +43,7 @@ type DatasetVisSettings = {
 const VIS_SETTINGS_KEY = "dataset_vis_settings_v1";
 const DEFAULT_VIS_SETTINGS: DatasetVisSettings = {
   graphId: 0,
-  nodeMetric: "influence",
+  nodeMetric: "influence_ic",
   palette: "green",
   nodeSizeRange: [12, 40],
   edgeWidth: 0.7,
@@ -99,14 +101,15 @@ function loadSettings(): DatasetVisSettings {
       graphId: Number.isFinite(parsed.graphId) ? Number(parsed.graphId) : DEFAULT_VIS_SETTINGS.graphId,
       nodeMetric:
         parsed.nodeMetric &&
-        [
-          "influence",
-          "degree_centrality",
-          "kshell",
-          "betweenness_centrality",
-          "closeness_centrality",
-          "eigenvector_centrality",
-        ].includes(parsed.nodeMetric)
+          [
+            "influence_ic",
+            "influence_lt",
+            "degree_centrality",
+            "kshell",
+            "betweenness_centrality",
+            "closeness_centrality",
+            "eigenvector_centrality",
+          ].includes(parsed.nodeMetric)
           ? (parsed.nodeMetric as NodeMetricKey)
           : DEFAULT_VIS_SETTINGS.nodeMetric,
       palette:
@@ -115,8 +118,8 @@ function loadSettings(): DatasetVisSettings {
           : DEFAULT_VIS_SETTINGS.palette,
       nodeSizeRange:
         Array.isArray(parsed.nodeSizeRange) &&
-        parsed.nodeSizeRange.length === 2 &&
-        parsed.nodeSizeRange.every((x) => Number.isFinite(x))
+          parsed.nodeSizeRange.length === 2 &&
+          parsed.nodeSizeRange.every((x) => Number.isFinite(x))
           ? [Number(parsed.nodeSizeRange[0]), Number(parsed.nodeSizeRange[1])]
           : DEFAULT_VIS_SETTINGS.nodeSizeRange,
       edgeWidth: Number.isFinite(parsed.edgeWidth) ? Number(parsed.edgeWidth) : DEFAULT_VIS_SETTINGS.edgeWidth,
@@ -144,6 +147,7 @@ function DatasetDetailPage() {
   const [topBorderWidth, setTopBorderWidth] = useState<number>(initialSettings.topBorderWidth);
   const [showLabels, setShowLabels] = useState<boolean>(initialSettings.showLabels);
   const [isControlsOpen, setIsControlsOpen] = useState<boolean>(false);
+  const [diffusion, setDiffusion] = useState<DiffusionModel>("IC");
 
   const datasetQuery = useQuery({
     queryKey: ["dataset", id],
@@ -201,7 +205,7 @@ function DatasetDetailPage() {
             score,
             size,
             color: metricColor(score, minMetric, maxMetric, palette),
-            isTop: node.label_key,
+            isTop: diffusion === "IC" ? node.label_key_ic : node.label_key_lt,
           },
           position: { x: node.x ?? 0, y: node.y ?? 0 },
         };
@@ -210,7 +214,7 @@ function DatasetDetailPage() {
         data: { id: edge.id, source: edge.source, target: edge.target },
       })),
     ];
-  }, [nodeMetric, nodeSizeRange, palette, preview]);
+  }, [diffusion, nodeMetric, nodeSizeRange, palette, preview]);
 
   return (
     <div>
@@ -220,18 +224,22 @@ function DatasetDetailPage() {
           <Col>
             <Typography.Text strong>数据集 ID：{id}</Typography.Text>
           </Col>
+
           <Col>
-            <Typography.Text strong>图编号：</Typography.Text>
+            <Typography.Text strong>扩散维度：</Typography.Text>
           </Col>
           <Col>
             <Select
-              value={graphId}
-              onChange={setGraphId}
-              options={Array.from({ length: Math.max(graphCount, 1) }, (_, i) => ({
-                value: i,
-                label: `图 ${i}`,
-              }))}
-              style={{ width: 140 }}
+              value={diffusion}
+              onChange={(value) => {
+                setDiffusion(value);
+                setNodeMetric(value === "IC" ? "influence_ic" : "influence_lt");
+              }}
+              options={[
+                { label: "IC", value: "IC" },
+                { label: "LT", value: "LT" },
+              ]}
+              style={{ width: 120 }}
             />
           </Col>
           <Col>
@@ -264,7 +272,8 @@ function DatasetDetailPage() {
               onChange={setNodeMetric}
               style={{ width: "100%", marginTop: 6 }}
               options={[
-                { label: "影响力（Influence）", value: "influence" },
+                { label: "影响力（IC）", value: "influence_ic" },
+                { label: "影响力（LT）", value: "influence_lt" },
                 { label: "度中心性（Degree）", value: "degree_centrality" },
                 { label: "K-shell", value: "kshell" },
                 { label: "介数中心性（Betweenness）", value: "betweenness_centrality" },
@@ -330,10 +339,14 @@ function DatasetDetailPage() {
               <Card className="page-card"><Statistic title="边数" value={preview.edge_count} /></Card>
             </Col>
             <Col xs={24} md={6}>
-              <Card className="page-card"><Statistic title="平均影响力" value={preview.summary.avg_influence} precision={4} /></Card>
+              <Card className="page-card">
+                <Statistic title={`平均影响力（${diffusion}）`} value={preview.summary[diffusion].avg_influence} precision={4} />
+              </Card>
             </Col>
             <Col xs={24} md={6}>
-              <Card className="page-card"><Statistic title="关键节点占比" value={preview.summary.positive_ratio} precision={4} /></Card>
+              <Card className="page-card">
+                <Statistic title={`关键节点占比（${diffusion}）`} value={preview.summary[diffusion].positive_ratio} precision={4} />
+              </Card>
             </Col>
           </Row>
 
@@ -384,13 +397,15 @@ function DatasetDetailPage() {
                     tooltip: { trigger: "axis" },
                     xAxis: {
                       type: "category",
-                      data: preview.influence_histogram.map((x) => `${x.bin_start.toFixed(4)}-${x.bin_end.toFixed(4)}`),
+                      data: preview.influence_histogram[diffusion].map(
+                        (x) => `${x.bin_start.toFixed(4)}-${x.bin_end.toFixed(4)}`,
+                      ),
                     },
                     yAxis: { type: "value" },
                     series: [
                       {
                         type: "bar",
-                        data: preview.influence_histogram.map((x) => x.count),
+                        data: preview.influence_histogram[diffusion].map((x) => x.count),
                         itemStyle: { color: "#3f7d55" },
                       },
                     ],
@@ -409,7 +424,7 @@ function DatasetDetailPage() {
                     showTotal: (total) => `共 ${total} 条`,
                   }}
                   size="small"
-                  dataSource={preview.top_nodes}
+                  dataSource={diffusion === "IC" ? preview.top_nodes_ic : preview.top_nodes_lt}
                   columns={[
                     { title: "节点", dataIndex: "node_id" },
                     {

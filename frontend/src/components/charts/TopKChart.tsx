@@ -5,8 +5,7 @@ type Props = {
 };
 
 function TopKChart({ metrics }: Props) {
-  const models = Object.keys(metrics);
-  const ndcgAtK = models.map((m) => metrics[m].ndcg_at_k ?? 0);
+  const models = Object.keys(metrics).sort((a, b) => (metrics[b].jaccard_at_k ?? 0) - (metrics[a].jaccard_at_k ?? 0));
   const jaccardAtK = models.map((m) => metrics[m].jaccard_at_k ?? 0);
   const rboAtK = models.map((m) => metrics[m].rbo_at_k ?? 0);
 
@@ -15,28 +14,27 @@ function TopKChart({ metrics }: Props) {
       <ReactECharts
         option={{
           title: { text: "Top-K 命中对比" },
-          tooltip: { trigger: "axis" },
-          legend: { data: ["NDCG@K", "Jaccard@K", "RBO@K"] },
-          xAxis: { type: "category", data: models },
+          tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+          legend: { data: ["Jaccard@K", "RBO@K"] },
+          grid: { left: 56, right: 24, top: 60, bottom: 64 },
+          xAxis: { type: "category", data: models, axisLabel: { rotate: 20 } },
           yAxis: { type: "value", min: 0, max: 1 },
           series: [
             {
               type: "bar",
-              name: "NDCG@K",
-              data: ndcgAtK,
-              itemStyle: { color: "#265c42" },
-            },
-            {
-              type: "bar",
               name: "Jaccard@K",
               data: jaccardAtK,
-              itemStyle: { color: "#5579a6" },
+              barMaxWidth: 24,
+              label: { show: true, position: "top", formatter: ({ value }: { value: number }) => value.toFixed(2) },
+              itemStyle: { color: "#3f7d55" },
             },
             {
               type: "bar",
               name: "RBO@K",
               data: rboAtK,
-              itemStyle: { color: "#8d6bb2" },
+              barMaxWidth: 24,
+              label: { show: true, position: "top", formatter: ({ value }: { value: number }) => value.toFixed(2) },
+              itemStyle: { color: "#9f6d3b" },
             },
           ],
         }}

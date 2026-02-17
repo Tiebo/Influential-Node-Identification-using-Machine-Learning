@@ -15,7 +15,7 @@ import {
 } from "antd";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { createExperiment, listDatasets } from "../api/client";
-import type { CreateExperimentRequest } from "../api/types";
+import type { CreateExperimentRequest, DiffusionModel } from "../api/types";
 
 const BASELINE_MODEL_OPTIONS = [
   { label: "度中心性（degree）", value: "degree" },
@@ -35,6 +35,7 @@ const ML_MODEL_OPTIONS = [
 type ExperimentFormValues = Omit<CreateExperimentRequest, "models"> & {
   baseline_models: Array<"degree" | "betweenness" | "closeness" | "eigenvector" | "kshell">;
   ml_models: Array<"xgboost" | "lightgbm" | "graphsage" | "gat">;
+  diffusions: DiffusionModel[];
 };
 
 function ExperimentCreatePage() {
@@ -99,6 +100,7 @@ function ExperimentCreatePage() {
       train_ratio: values.train_ratio,
       val_ratio: values.val_ratio,
       seed: values.seed,
+      diffusions: values.diffusions,
     };
     mutation.mutate(payload);
   };
@@ -120,6 +122,7 @@ function ExperimentCreatePage() {
             train_ratio: 0.7,
             val_ratio: 0.1,
             seed: 42,
+            diffusions: ["IC", "LT"],
           }}
           onFinish={handleSubmit}
         >
@@ -141,10 +144,6 @@ function ExperimentCreatePage() {
             />
           </Form.Item>
 
-          <Form.Item label="任务类型">
-            <Typography.Text>排序（ranking）</Typography.Text>
-          </Form.Item>
-
           <Card size="small" style={{ marginBottom: 12 }}>
             <Typography.Text strong>基础方法（无需训练）</Typography.Text>
             <Form.Item name="baseline_models" style={{ marginTop: 10, marginBottom: 0 }}>
@@ -156,6 +155,22 @@ function ExperimentCreatePage() {
             <Typography.Text strong>机器学习方法（需要训练）</Typography.Text>
             <Form.Item name="ml_models" style={{ marginTop: 10, marginBottom: 0 }}>
               <Checkbox.Group options={ML_MODEL_OPTIONS as unknown as { label: string; value: string }[]} />
+            </Form.Item>
+          </Card>
+
+          <Card size="small" style={{ marginBottom: 16 }}>
+            <Typography.Text strong>扩散分析维度</Typography.Text>
+            <Form.Item
+              name="diffusions"
+              style={{ marginTop: 10, marginBottom: 0 }}
+              rules={[{ required: true, type: "array", min: 1, message: "请至少选择一个扩散模型" }]}
+            >
+              <Checkbox.Group
+                options={[
+                  { label: "IC（独立级联）", value: "IC" },
+                  { label: "LT（线性阈值）", value: "LT" },
+                ]}
+              />
             </Form.Item>
           </Card>
 

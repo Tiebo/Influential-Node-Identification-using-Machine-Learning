@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import axios from "axios";
 import { Button, Card, Form, InputNumber, Select, Space, Typography, message } from "antd";
 import { createDataset } from "../api/client";
 import type { CreateDatasetRequest } from "../api/types";
@@ -13,7 +14,12 @@ function DatasetCreatePage() {
       messageApi.success(`数据集创建成功：${data.dataset_id}`);
       form.resetFields();
     },
-    onError: () => {
+    onError: (error) => {
+      if (axios.isAxiosError(error)) {
+        const detail = error.response?.data?.detail;
+        messageApi.error(`数据集创建失败：${detail ?? error.message}`);
+        return;
+      }
       messageApi.error("数据集创建失败");
     },
   });
@@ -31,7 +37,6 @@ function DatasetCreatePage() {
             node_count: 1000,
             graph_count: 1,
             seed: 42,
-            diffusion_model: "IC",
             mc_runs: 8,
           }}
           onFinish={(values) => mutation.mutate({ ...values, graph_count: 1 })}
@@ -58,14 +63,7 @@ function DatasetCreatePage() {
             </Form.Item>
           </Space>
 
-          <Form.Item name="diffusion_model" label="扩散模型" rules={[{ required: true }]}>
-            <Select
-              options={[
-                { label: "IC（独立级联）", value: "IC" },
-                { label: "LT（线性阈值）", value: "LT" },
-              ]}
-            />
-          </Form.Item>
+          <Form.Item label="扩散模型：IC + LT" />
 
           <Button type="primary" htmlType="submit" loading={mutation.isPending}>
             创建数据集

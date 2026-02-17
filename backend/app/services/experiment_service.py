@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,11 @@ FEATURE_COLUMNS = [
     "eigenvector_centrality",
     "kshell",
 ]
+
+DIFFUSION_TARGET_MAP = {
+    DiffusionModel.IC: ("influence_ic", "label_key_ic"),
+    DiffusionModel.LT: ("influence_lt", "label_key_lt"),
+}
 
 
 class ExperimentService:
@@ -73,6 +79,7 @@ class ExperimentService:
         params = exp_row["params"]
         task_type = TaskType(params["task_type"])
         models = [ModelName(m) for m in params["models"]]
+        diffusions = [DiffusionModel(d) for d in params.get("diffusions", [DiffusionModel.IC.value, DiffusionModel.LT.value])]
         top_k = int(params["top_k"])
         seed = int(params["seed"])
         train_ratio = float(params["train_ratio"])
@@ -94,40 +101,169 @@ class ExperimentService:
         nodes_df = pd.read_parquet(nodes_path)
         edges_df = pd.read_parquet(edges_path)
         nodes_df = self._ensure_feature_columns(nodes_df=nodes_df, edges_df=edges_df, seed=seed)
+        self._ensure_diffusion_targets(nodes_df, diffusions)
 
         X = nodes_df[FEATURE_COLUMNS].to_numpy(dtype=float)
-        y_class = nodes_df["label_key"].to_numpy(dtype=int)
-        y_rank = nodes_df["influence"].to_numpy(dtype=float)
-
-        if task_type == TaskType.classification:
-            target = y_class.astype(float)
-            stratify = y_class if len(np.unique(y_class)) > 1 else None
-        else:
-            target = y_rank
-            stratify = None
-
         idx = np.arange(len(nodes_df))
         test_size = max(0.05, 1.0 - train_ratio - val_ratio)
-        train_idx, test_idx = train_test_split(
+        train_idx, _ = train_test_split(
             idx,
             test_size=test_size,
             random_state=seed,
-            stratify=stratify,
+            stratify=None,
         )
         train_mask = np.zeros(len(nodes_df), dtype=bool)
         train_mask[train_idx] = True
 
-        y_true_cls = y_class
-        y_true_rank = y_rank
-
-        scores_by_model: dict[str, np.ndarray] = {}
-
         self.experiment_repo.update_status(
             experiment_id,
             status="running",
-            progress=25,
+            progress=20,
             current_step="running baseline models",
         )
+
+        result_by_diffusion: dict[str, dict[str, Any]] = {}
+        total_diffusions = max(1, len(diffusions))
+
+        for diffusion_index, diffusion in enumerate(diffusions):
+            influence_col, label_col = DIFFUSION_TARGET_MAP[diffusion]
+            y_class = nodes_df[label_col].to_numpy(dtype=int)
+            y_rank = nodes_df[influence_col].to_numpy(dtype=float)
+
+            if task_type == TaskType.classification:
+                target = y_class.astype(float)
+            else:
+                target = y_rank
+
+            scores_by_model = self._compute_scores_by_model(
+                experiment_id=experiment_id,
+                task_type=task_type,
+                models=models,
+                nodes_df=nodes_df,
+                edges_df=edges_df,
+                X=X,
+                y_class=y_class,
+                y_rank=y_rank,
+                target=target,
+                train_idx=train_idx,
+                train_mask=train_mask,
+                seed=seed + diffusion_index * 10_000,
+            )
+
+            metrics_by_model: dict[str, dict[str, float | None]] = {}
+            spread_by_model: dict[str, dict[str, float]] = {}
+            rankings_by_model: dict[str, list[dict[str, Any]]] = {}
+            node_score_map: dict[str, dict[str, float]] = {}
+
+            for model_name, scores in scores_by_model.items():
+                model_metrics: dict[str, float | None] = {}
+                if task_type == TaskType.classification:
+                    model_metrics.update(classification_metrics(y_class, scores, top_k))
+                else:
+                    model_metrics.update(regression_metrics(y_rank, scores))
+                model_metrics.update(ranking_metrics(y_rank, scores, top_k))
+                metrics_by_model[model_name] = model_metrics
+
+                per_graph_ranking = self._build_ranking(nodes_df, scores, top_k)
+                rankings_by_model[model_name] = per_graph_ranking
+                node_score_map[model_name] = {
+                    f"{int(row.graph_id)}:{int(row.node_id)}": r4(float(scores[idx_pos]))
+                    for idx_pos, row in enumerate(nodes_df.itertuples(index=False))
+                }
+
+                spread_by_model[model_name] = self._estimate_spread(
+                    nodes_df=nodes_df,
+                    edges_df=edges_df,
+                    rankings=per_graph_ranking,
+                    top_k=top_k,
+                    diffusion=diffusion,
+                    seed=seed + diffusion_index * 10_000,
+                )
+
+            result_by_diffusion[diffusion.value] = {
+                "metrics": metrics_by_model,
+                "spread": spread_by_model,
+                "rankings": rankings_by_model,
+                "node_scores": node_score_map,
+            }
+
+            progress = 25 + int(((diffusion_index + 1) / total_diffusions) * 65)
+            self.experiment_repo.update_status(
+                experiment_id,
+                status="running",
+                progress=min(progress, 90),
+                current_step=f"evaluating metrics ({diffusion.value})",
+            )
+
+        result_dir = EXPERIMENTS_ROOT / experiment_id
+        result_dir.mkdir(parents=True, exist_ok=True)
+        result_path = result_dir / "results.json"
+
+        result_payload = {
+            "experiment_id": experiment_id,
+            "dataset_id": dataset["id"],
+            "task_type": task_type.value,
+            "diffusions": result_by_diffusion,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        rounded_payload = round_nested_floats(result_payload)
+        result_path.write_text(json.dumps(rounded_payload, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        self.experiment_repo.update_status(
+            experiment_id,
+            status="succeeded",
+            progress=100,
+            current_step="completed",
+            error_message=exp_row.get("error_message"),
+            result_path=str(result_path),
+        )
+
+    def get_status(self, experiment_id: str) -> dict[str, Any] | None:
+        return self.experiment_repo.get(experiment_id)
+
+    def get_result(self, experiment_id: str) -> dict[str, Any]:
+        row = self.experiment_repo.get(experiment_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="experiment not found")
+
+        if row["status"] != "succeeded" or not row["result_path"]:
+            raise HTTPException(status_code=409, detail="experiment result not ready")
+
+        result_path = Path(row["result_path"])
+        if not result_path.exists():
+            raise HTTPException(status_code=409, detail="result file missing")
+
+        raw = json.loads(result_path.read_text(encoding="utf-8"))
+        return round_nested_floats(raw)
+
+    def delete_experiment(self, experiment_id: str) -> bool:
+        row = self.experiment_repo.get(experiment_id)
+        if not row:
+            return False
+        result_path = row.get("result_path")
+        if result_path:
+            result_dir = Path(result_path).parent
+            if result_dir.exists():
+                shutil.rmtree(result_dir, ignore_errors=True)
+        return self.experiment_repo.delete(experiment_id)
+
+    def _compute_scores_by_model(
+        self,
+        *,
+        experiment_id: str,
+        task_type: TaskType,
+        models: list[ModelName],
+        nodes_df: pd.DataFrame,
+        edges_df: pd.DataFrame,
+        X: np.ndarray,
+        y_class: np.ndarray,
+        y_rank: np.ndarray,
+        target: np.ndarray,
+        train_idx: np.ndarray,
+        train_mask: np.ndarray,
+        seed: int,
+    ) -> dict[str, np.ndarray]:
+        scores_by_model: dict[str, np.ndarray] = {}
 
         for model in models:
             if model == ModelName.degree:
@@ -145,7 +281,6 @@ class ExperimentService:
             self.experiment_repo.update_status(
                 experiment_id,
                 status="running",
-                progress=45,
                 current_step="training xgboost",
             )
             if task_type == TaskType.classification:
@@ -179,7 +314,6 @@ class ExperimentService:
             self.experiment_repo.update_status(
                 experiment_id,
                 status="running",
-                progress=55,
                 current_step="training lightgbm",
             )
             try:
@@ -216,7 +350,6 @@ class ExperimentService:
                 self.experiment_repo.update_status(
                     experiment_id,
                     status="running",
-                    progress=58,
                     current_step="lightgbm unavailable, fallback to degree",
                     error_message=str(exc),
                 )
@@ -226,7 +359,6 @@ class ExperimentService:
             self.experiment_repo.update_status(
                 experiment_id,
                 status="running",
-                progress=65,
                 current_step="training graphsage",
             )
             try:
@@ -245,7 +377,6 @@ class ExperimentService:
                 self.experiment_repo.update_status(
                     experiment_id,
                     status="running",
-                    progress=70,
                     current_step="graphsage unavailable, fallback to degree",
                     error_message=str(exc),
                 )
@@ -255,7 +386,6 @@ class ExperimentService:
             self.experiment_repo.update_status(
                 experiment_id,
                 status="running",
-                progress=74,
                 current_step="training gat",
             )
             try:
@@ -274,94 +404,12 @@ class ExperimentService:
                 self.experiment_repo.update_status(
                     experiment_id,
                     status="running",
-                    progress=77,
                     current_step="gat unavailable, fallback to degree",
                     error_message=str(exc),
                 )
                 scores_by_model[ModelName.gat.value] = nodes_df["degree_centrality"].to_numpy(dtype=float)
 
-        self.experiment_repo.update_status(
-            experiment_id,
-            status="running",
-            progress=82,
-            current_step="evaluating metrics",
-        )
-
-        metrics_by_model: dict[str, dict[str, float | None]] = {}
-        spread_by_model: dict[str, dict[str, float]] = {}
-        rankings_by_model: dict[str, list[dict[str, Any]]] = {}
-        node_score_map: dict[str, dict[str, float]] = {}
-
-        for model_name, scores in scores_by_model.items():
-            model_metrics: dict[str, float | None] = {}
-
-            if task_type == TaskType.classification:
-                model_metrics.update(classification_metrics(y_true_cls, scores, top_k))
-            else:
-                model_metrics.update(regression_metrics(y_true_rank, scores))
-
-            model_metrics.update(ranking_metrics(y_true_rank, scores, top_k))
-            metrics_by_model[model_name] = model_metrics
-
-            per_graph_ranking = self._build_ranking(nodes_df, scores, top_k)
-            rankings_by_model[model_name] = per_graph_ranking
-            node_score_map[model_name] = {
-                f"{int(row.graph_id)}:{int(row.node_id)}": r4(float(scores[idx]))
-                for idx, row in enumerate(nodes_df.itertuples(index=False))
-            }
-
-            spread_by_model[model_name] = self._estimate_spread(
-                nodes_df=nodes_df,
-                edges_df=edges_df,
-                rankings=per_graph_ranking,
-                top_k=top_k,
-                diffusion=DiffusionModel(dataset["params"]["diffusion_model"]),
-                seed=seed,
-            )
-
-        result_dir = EXPERIMENTS_ROOT / experiment_id
-        result_dir.mkdir(parents=True, exist_ok=True)
-        result_path = result_dir / "results.json"
-
-        result_payload = {
-            "experiment_id": experiment_id,
-            "dataset_id": dataset["id"],
-            "task_type": task_type.value,
-            "metrics": metrics_by_model,
-            "spread": spread_by_model,
-            "rankings": rankings_by_model,
-            "node_scores": node_score_map,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-        }
-        rounded_payload = round_nested_floats(result_payload)
-        result_path.write_text(json.dumps(rounded_payload, indent=2, ensure_ascii=False), encoding="utf-8")
-
-        self.experiment_repo.update_status(
-            experiment_id,
-            status="succeeded",
-            progress=100,
-            current_step="completed",
-            error_message=exp_row.get("error_message"),
-            result_path=str(result_path),
-        )
-
-    def get_status(self, experiment_id: str) -> dict[str, Any] | None:
-        return self.experiment_repo.get(experiment_id)
-
-    def get_result(self, experiment_id: str) -> dict[str, Any]:
-        row = self.experiment_repo.get(experiment_id)
-        if not row:
-            raise HTTPException(status_code=404, detail="experiment not found")
-
-        if row["status"] != "succeeded" or not row["result_path"]:
-            raise HTTPException(status_code=409, detail="experiment result not ready")
-
-        result_path = Path(row["result_path"])
-        if not result_path.exists():
-            raise HTTPException(status_code=409, detail="result file missing")
-
-        raw = json.loads(result_path.read_text(encoding="utf-8"))
-        return round_nested_floats(raw)
+        return scores_by_model
 
     @staticmethod
     def _build_edge_index(nodes_df: pd.DataFrame, edges_df: pd.DataFrame) -> np.ndarray:
@@ -438,6 +486,18 @@ class ExperimentService:
                 fixed.loc[idx, col] = [float(vals.get(node_id, 0.0)) for node_id in node_ids]
 
         return fixed
+
+    @staticmethod
+    def _ensure_diffusion_targets(nodes_df: pd.DataFrame, diffusions: list[DiffusionModel]) -> None:
+        missing_cols: list[str] = []
+        for diffusion in diffusions:
+            influence_col, label_col = DIFFUSION_TARGET_MAP[diffusion]
+            if influence_col not in nodes_df.columns:
+                missing_cols.append(influence_col)
+            if label_col not in nodes_df.columns:
+                missing_cols.append(label_col)
+        if missing_cols:
+            raise ValueError(f"dataset missing diffusion target columns: {', '.join(sorted(set(missing_cols)))}")
 
     @staticmethod
     def _build_ranking(nodes_df: pd.DataFrame, scores: np.ndarray, top_k: int) -> list[dict[str, Any]]:
