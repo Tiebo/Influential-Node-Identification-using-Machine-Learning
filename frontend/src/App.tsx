@@ -26,9 +26,6 @@ function App() {
           <Typography.Title level={4} className="brand-title">
             传播关键节点实验平台
           </Typography.Title>
-          <Typography.Text className="brand-subtitle">
-            FastAPI + React 可视化系统
-          </Typography.Text>
         </div>
         <Menu
           theme="dark"

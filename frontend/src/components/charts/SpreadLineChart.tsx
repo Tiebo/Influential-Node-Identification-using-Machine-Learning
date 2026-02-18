@@ -1,13 +1,15 @@
 import ReactECharts from "echarts-for-react";
+import { getModelLabel } from "../../utils/modelLabels";
 
 type Props = {
   spread: Record<string, Record<string, number>>;
 };
 
 function SpreadLineChart({ spread }: Props) {
-  const models = Object.keys(spread).sort((a, b) => (spread[b].coverage ?? 0) - (spread[a].coverage ?? 0));
-  const coverage = models.map((m) => spread[m].coverage ?? 0);
-  const avgSpread = models.map((m) => spread[m].avg_spread ?? 0);
+  const modelKeys = Object.keys(spread).sort((a, b) => (spread[b].coverage ?? 0) - (spread[a].coverage ?? 0));
+  const xAxisLabels = modelKeys.map(getModelLabel);
+  const coverage = modelKeys.map((m) => spread[m].coverage ?? 0);
+  const avgSpread = modelKeys.map((m) => spread[m].avg_spread ?? 0);
 
   return (
     <div className="chart-card">
@@ -17,7 +19,7 @@ function SpreadLineChart({ spread }: Props) {
           tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
           legend: { data: ["覆盖率", "平均传播规模"] },
           grid: { left: 56, right: 56, top: 60, bottom: 64 },
-          xAxis: { type: "category", data: models, axisLabel: { rotate: 20 } },
+          xAxis: { type: "category", data: xAxisLabels, axisLabel: { rotate: 20 } },
           yAxis: [
             { type: "value", name: "覆盖率", min: 0, max: 1 },
             { type: "value", name: "传播规模" },

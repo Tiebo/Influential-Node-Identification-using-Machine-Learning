@@ -1,13 +1,15 @@
 import ReactECharts from "echarts-for-react";
+import { getModelLabel } from "../../utils/modelLabels";
 
 type Props = {
   metrics: Record<string, Record<string, number | null>>;
 };
 
 function TopKChart({ metrics }: Props) {
-  const models = Object.keys(metrics).sort((a, b) => (metrics[b].jaccard_at_k ?? 0) - (metrics[a].jaccard_at_k ?? 0));
-  const jaccardAtK = models.map((m) => metrics[m].jaccard_at_k ?? 0);
-  const rboAtK = models.map((m) => metrics[m].rbo_at_k ?? 0);
+  const modelKeys = Object.keys(metrics).sort((a, b) => (metrics[b].jaccard_at_k ?? 0) - (metrics[a].jaccard_at_k ?? 0));
+  const xAxisLabels = modelKeys.map(getModelLabel);
+  const jaccardAtK = modelKeys.map((m) => metrics[m].jaccard_at_k ?? 0);
+  const rboAtK = modelKeys.map((m) => metrics[m].rbo_at_k ?? 0);
 
   return (
     <div className="chart-card">
@@ -17,7 +19,7 @@ function TopKChart({ metrics }: Props) {
           tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
           legend: { data: ["Jaccard@K", "RBO@K"] },
           grid: { left: 56, right: 24, top: 60, bottom: 64 },
-          xAxis: { type: "category", data: models, axisLabel: { rotate: 20 } },
+          xAxis: { type: "category", data: xAxisLabels, axisLabel: { rotate: 20 } },
           yAxis: { type: "value", min: 0, max: 1 },
           series: [
             {

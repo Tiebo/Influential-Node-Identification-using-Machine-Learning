@@ -32,6 +32,7 @@ import SpreadLineChart from "../components/charts/SpreadLineChart";
 import TopKChart from "../components/charts/TopKChart";
 import NetworkGraph from "../components/NetworkGraph";
 import { useExperimentPolling } from "../hooks/useExperimentPolling";
+import { MODEL_LABEL_MAP } from "../utils/modelLabels";
 import type { DiffusionModel } from "../api/types";
 
 const modelOptions = [
@@ -45,17 +46,7 @@ const modelOptions = [
   "graphsage",
   "gat",
 ];
-const modelLabelMap: Record<string, string> = {
-  degree: "度中心性（degree）",
-  betweenness: "介数中心性（betweenness）",
-  closeness: "接近中心性（closeness）",
-  eigenvector: "特征向量中心性（eigenvector）",
-  kshell: "K-shell（kshell）",
-  xgboost: "XGBoost（xgboost）",
-  lightgbm: "LightGBM（lightgbm）",
-  graphsage: "GraphSAGE（graphsage）",
-  gat: "GAT（gat）",
-};
+const modelLabelMap = MODEL_LABEL_MAP;
 
 function ExperimentDetailPage() {
   const { id = "" } = useParams();
@@ -343,7 +334,7 @@ function ExperimentDetailPage() {
             onCancel={() => setGraphModalOpen(false)}
             footer={null}
             width={980}
-            destroyOnClose
+            destroyOnHidden
           >
             {graphQuery.isLoading ? <Spin /> : null}
             {!graphQuery.isLoading && graphQuery.data ? <NetworkGraph graph={graphQuery.data} /> : null}
@@ -355,7 +346,7 @@ function ExperimentDetailPage() {
             onCancel={() => setHistoryModalOpen(false)}
             footer={null}
             width={980}
-            destroyOnClose
+            destroyOnHidden
           >
             <Table
               rowKey={(row) => row.experiment_id}
