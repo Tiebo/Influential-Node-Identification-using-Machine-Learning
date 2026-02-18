@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { AxiosError } from "axios";
 import type {
   CreateDatasetRequest,
   CreateExperimentRequest,
@@ -18,6 +18,39 @@ const api = axios.create({
   baseURL: "http://localhost:8000/api/v1",
   timeout: 30_000,
 });
+
+const RETRY_COUNT = 2;
+const RETRY_DELAY = 1000;
+
+const retryCondition = (error: AxiosError) => {
+  if (!error.response) {
+    return true;
+  }
+  const status = error.response.status;
+  return status === 408 || status === 429 || status >= 500;
+};
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const config = error.config;
+    if (!config || !retryCondition(error)) {
+      return Promise.reject(error);
+    }
+
+    let lastError = error;
+    for (let attempt = 0; attempt < RETRY_COUNT; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY * (attempt + 1)));
+      try {
+        const response = await api(config);
+        return response;
+      } catch (e) {
+        lastError = e as AxiosError;
+      }
+    }
+    return Promise.reject(lastError);
+  }
+);
 
 export async function createDataset(payload: CreateDatasetRequest): Promise<DatasetSummary> {
   // Dataset generation now computes IC + LT labels synchronously and may take longer than default timeout.

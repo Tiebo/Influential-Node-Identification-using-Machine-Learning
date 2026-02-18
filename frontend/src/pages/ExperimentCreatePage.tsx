@@ -17,20 +17,20 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { createExperiment, listDatasets } from "../api/client";
 import type { CreateExperimentRequest, DiffusionModel } from "../api/types";
 
-const BASELINE_MODEL_OPTIONS = [
+const BASELINE_MODEL_OPTIONS: { label: string; value: "degree" | "betweenness" | "closeness" | "eigenvector" | "kshell" }[] = [
   { label: "度中心性（degree）", value: "degree" },
   { label: "介数中心性（betweenness）", value: "betweenness" },
   { label: "接近中心性（closeness）", value: "closeness" },
   { label: "特征向量中心性（eigenvector）", value: "eigenvector" },
   { label: "K-shell（kshell）", value: "kshell" },
-] as const;
+];
 
-const ML_MODEL_OPTIONS = [
+const ML_MODEL_OPTIONS: { label: string; value: "xgboost" | "lightgbm" | "graphsage" | "gat" }[] = [
   { label: "XGBoost（xgboost）", value: "xgboost" },
   { label: "LightGBM（lightgbm）", value: "lightgbm" },
   { label: "GraphSAGE（graphsage）", value: "graphsage" },
   { label: "GAT（gat）", value: "gat" },
-] as const;
+];
 
 type ExperimentFormValues = Omit<CreateExperimentRequest, "models"> & {
   baseline_models: Array<"degree" | "betweenness" | "closeness" | "eigenvector" | "kshell">;
@@ -147,14 +147,14 @@ function ExperimentCreatePage() {
           <Card size="small" style={{ marginBottom: 12 }}>
             <Typography.Text strong>基础方法（无需训练）</Typography.Text>
             <Form.Item name="baseline_models" style={{ marginTop: 10, marginBottom: 0 }}>
-              <Checkbox.Group options={BASELINE_MODEL_OPTIONS as unknown as { label: string; value: string }[]} />
+              <Checkbox.Group options={BASELINE_MODEL_OPTIONS} />
             </Form.Item>
           </Card>
 
           <Card size="small" style={{ marginBottom: 16 }}>
             <Typography.Text strong>机器学习方法（需要训练）</Typography.Text>
             <Form.Item name="ml_models" style={{ marginTop: 10, marginBottom: 0 }}>
-              <Checkbox.Group options={ML_MODEL_OPTIONS as unknown as { label: string; value: string }[]} />
+              <Checkbox.Group options={ML_MODEL_OPTIONS} />
             </Form.Item>
           </Card>
 
